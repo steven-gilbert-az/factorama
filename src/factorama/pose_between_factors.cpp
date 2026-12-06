@@ -14,8 +14,9 @@ namespace factorama
         Eigen::Matrix3d error = dcm_P2W * dcm_P1W.transpose() * dcm_P1_P2;
         Eigen::Vector3d residual_vec = LogMapSO3(error);
 
-        // Compute inverse right Jacobian of the residual
-        Eigen::Matrix3d Jr_inv = compute_inverse_right_jacobian_so3(residual_vec);
+        // Compute inverse left and right Jacobians of the residual (Jr_inv = Jl_inv^T)
+        Eigen::Matrix3d Jl_inv = compute_inverse_left_jacobian_so3(residual_vec);
+        Eigen::Matrix3d Jr_inv = Jl_inv.transpose();
 
         // Jacobian w.r.t. pose1 rotation (only rotation part matters for this factor)
         if (pose1_->is_constant()) {
@@ -25,10 +26,10 @@ namespace factorama
                 jacobians[0].resize(size_, 6);
             }
             jacobians[0].setZero();
-            jacobians[0].block<3, 3>(0, 3) = -weight_ * Jr_inv.transpose() * dcm_P1_P2.transpose();
+            jacobians[0].block<3, 3>(0, 3) = -weight_ * Jr_inv * dcm_P1_P2.transpose();
         }
 
-        // Jacobian w.r.t. pose2 rotation
+        // Jacobian w.r.t. pose2 rotation (left perturbation on error gives Jl_inv directly)
         if (pose2_->is_constant()) {
             jacobians[1] = Eigen::MatrixXd();
         } else {
@@ -36,8 +37,7 @@ namespace factorama
                 jacobians[1].resize(size_, 6);
             }
             jacobians[1].setZero();
-            Eigen::Matrix3d J_pose2 = Jr_inv.transpose() * error.transpose();
-            jacobians[1].block<3, 3>(0, 3) = weight_ * J_pose2;
+            jacobians[1].block<3, 3>(0, 3) = weight_ * Jl_inv;
         }
 
         // Jacobian w.r.t. calibration rotation
@@ -47,7 +47,7 @@ namespace factorama
             if (jacobians[2].rows() != size_ || jacobians[2].cols() != 3) {
                 jacobians[2].resize(size_, 3);
             }
-            jacobians[2] = weight_ * Jr_inv.transpose() * dcm_P1_P2.transpose();
+            jacobians[2] = weight_ * Jr_inv * dcm_P1_P2.transpose();
         }
     }
 

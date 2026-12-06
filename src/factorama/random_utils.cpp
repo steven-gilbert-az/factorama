@@ -83,7 +83,7 @@ namespace factorama
         return axis * theta;
     }
 
-    Eigen::Matrix3d compute_inverse_right_jacobian_so3(const Eigen::Vector3d& omega)
+    Eigen::Matrix3d compute_inverse_left_jacobian_so3(const Eigen::Vector3d& omega)
     {
         double theta = omega.norm();
 
@@ -99,7 +99,7 @@ namespace factorama
         double tan_half_theta = std::tan(half_theta);
 
         if (std::abs(tan_half_theta) < 1e-12) {
-            throw std::runtime_error("compute_inverse_right_jacobian_so3: tan(half_theta) too close to zero");
+            throw std::runtime_error("compute_inverse_left_jacobian_so3: tan(half_theta) too close to zero");
         }
 
         double cot_half_theta = 1.0 / tan_half_theta;

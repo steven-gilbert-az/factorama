@@ -25,7 +25,7 @@ namespace factorama
     /// Logarithm map from S2 tangent space at base_unit_vector to unit_vector
     Eigen::Vector3d LogMapS2(const Eigen::Vector3d& base_unit_vector, Eigen::Vector3d& unit_vector);
 
-    /// Compute the inverse right Jacobian for SO(3)
-    Eigen::Matrix3d compute_inverse_right_jacobian_so3(const Eigen::Vector3d& omega);
+    /// Compute the inverse left Jacobian Jl_inv for SO(3) (for left-perturbation: log(exp(dtheta) * exp(omega)))
+    Eigen::Matrix3d compute_inverse_left_jacobian_so3(const Eigen::Vector3d& omega);
 
 } // namespace factorama

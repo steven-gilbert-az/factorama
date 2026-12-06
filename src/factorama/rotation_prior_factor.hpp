@@ -73,15 +73,15 @@ namespace factorama
                 jacobians[0].setZero();
 
                 // Use manifold Jacobian for SO(3)
-                // For r = log(dcm_current * dcm_prior^T)
-                // dr/d(rot_current) = Jr_inv(log(dcm_current * dcm_prior^T))
+                // For left perturbation R_new = exp(delta) * R and r = log(R * R_prior^T):
+                // dr/d(delta) = Jl_inv(log(R * R_prior^T))
                 Eigen::Matrix3d dcm_AB_current = rotation_->dcm_AB();
                 Eigen::Matrix3d dcm_error = dcm_AB_current * dcm_AB_prior_.transpose();
                 Eigen::Vector3d rotvec_error = LogMapSO3(dcm_error);
 
-                // Compute inverse right Jacobian Jr_inv of the error rotation
-                Eigen::Matrix3d Jr_inv = compute_inverse_right_jacobian_so3(rotvec_error);
-                jacobians[0].block<3, 3>(0, 0) = weight_ * Jr_inv;
+                // Compute inverse left Jacobian Jl_inv of the error rotation
+                Eigen::Matrix3d Jl_inv = compute_inverse_left_jacobian_so3(rotvec_error);
+                jacobians[0].block<3, 3>(0, 0) = weight_ * Jl_inv;
             }
         }
 
@@ -95,7 +95,7 @@ namespace factorama
             return "RotationPriorFactor" + std::to_string(id()) + "(" + rotation_->name() + ")";
         }
 
-        FactorType::FactorTypeEnum type() const override { return FactorType::pose_orientation_prior; }
+        FactorType::FactorTypeEnum type() const override { return FactorType::rotation_prior; }
 
     private:
         RotationVariable *rotation_;

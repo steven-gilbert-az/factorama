@@ -52,7 +52,7 @@ namespace factorama
             value_ = LogMapSO3(dcm_AB_);
         }
 
-        Eigen::Matrix3d& dcm_AB() { return dcm_AB_; }
+        const Eigen::Matrix3d& dcm_AB() const { return dcm_AB_; }
 
         void print(std::ostream& os = std::cout) const override
         {

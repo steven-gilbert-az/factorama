@@ -186,7 +186,7 @@ namespace
         for (int c = 0; c < cfg.num_coordinate_pairs; ++c) {
             const Eigen::Vector3d point_a(rand_range(-max_x, max_x), rand_range(-5.0, 5.0),
                                           rand_range(8.0, 14.0));
-            const Eigen::Vector3d point_b = dcm_AB_truth.transpose() * (point_a + origin_A_truth) / scale_truth;
+            const Eigen::Vector3d point_b = dcm_AB_truth.transpose() * (point_a - origin_A_truth) / scale_truth;
             landmark_truth[coordinate_base + 2 * c] = point_a;
             landmark_truth[coordinate_base + 2 * c + 1] = point_b;
         }

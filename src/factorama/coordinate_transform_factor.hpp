@@ -17,7 +17,7 @@ namespace factorama
      * Constrains the relationship between the same landmark expressed in two different
      * coordinate frames A and B, accounting for rotation, translation, and scaling.
      *
-     * The transformation follows: vec_A = scale_AB * dcm_AB * vec_B - B_origin_A
+     * The transformation follows: vec_A = scale_AB * dcm_AB * vec_B + B_origin_A
      *
      * @code
      * auto transform_factor = std::make_shared<CoordinateTransformFactor>(
@@ -79,8 +79,8 @@ namespace factorama
             const Eigen::Vector3d& B_origin_A = B_origin_A_->value();
             const Eigen::Vector3d& lm_A = lm_A_->value();
 
-            // vec_A = scale_AB * dcm_AB * vec_B - B_origin_A
-            Eigen::Vector3d lm_A_predicted = scale * dcm_AB * lm_B - B_origin_A;
+            // vec_A = scale_AB * dcm_AB * vec_B + B_origin_A
+            Eigen::Vector3d lm_A_predicted = scale * dcm_AB * lm_B + B_origin_A;
 
             // Residual is the difference between actual and predicted
             result = weight_ * (lm_A - lm_A_predicted);
@@ -118,7 +118,7 @@ namespace factorama
             if (B_origin_A_->is_constant()) {
                 jacobians_out[1] = Eigen::MatrixXd();
             } else {
-                jacobians_out[1] = weight_ * Eigen::Matrix3d::Identity();
+                jacobians_out[1] = -weight_ * Eigen::Matrix3d::Identity();
             }
 
             if (scale_AB_->is_constant()) {

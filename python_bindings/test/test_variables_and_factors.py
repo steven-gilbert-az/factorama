@@ -270,7 +270,7 @@ def test_rotation_prior_factor():
     
     assert factor.id() == 1
     assert factor.residual_size() == 3
-    assert factor.type() == factorama.FactorType.pose_orientation_prior
+    assert factor.type() == factorama.FactorType.rotation_prior
     
     # Compute residual
     residual = factor.compute_residual()
@@ -583,7 +583,7 @@ def test_2d_slam_with_bearing_and_range_bearing():
 def test_coordinate_transform_factor():
     """Test CoordinateTransformFactor creation and optimization"""
     # Simple scenario: transform landmark from frame B to frame A
-    # Transformation: vec_A = scale_AB * dcm_AB * vec_B - B_origin_A
+    # Transformation: vec_A = scale_AB * dcm_AB * vec_B + B_origin_A
 
     graph = factorama.FactorGraph()
     var_id = 0
@@ -596,8 +596,8 @@ def test_coordinate_transform_factor():
 
     # A landmark in frame B
     lm_B_value = np.array([1.0, 0.0, 0.0])
-    # Same landmark in frame A: vec_A = scale * dcm * vec_B - origin
-    lm_A_value = gt_scale * gt_dcm @ lm_B_value - gt_origin
+    # Same landmark in frame A: vec_A = scale * dcm * vec_B + origin
+    lm_A_value = gt_scale * gt_dcm @ lm_B_value + gt_origin
 
     # Create variables
     rot_AB = factorama.RotationVariable(var_id, gt_dcm)

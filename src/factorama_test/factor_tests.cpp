@@ -2964,7 +2964,7 @@ TEST_CASE("CoordinateTransformFactor: dimensions and residual with identity tran
 TEST_CASE("CoordinateTransformFactor: non-trivial transform")
 {
     // Setup: Transform with rotation, translation, and scaling
-    // vec_A = scale_AB * dcm_AB * vec_B - B_origin_A
+    // vec_A = scale_AB * dcm_AB * vec_B + B_origin_A
 
     // Create a 90-degree rotation around Z axis
     Eigen::Matrix3d dcm_AB;
@@ -2983,9 +2983,9 @@ TEST_CASE("CoordinateTransformFactor: non-trivial transform")
     auto lm_B = std::make_shared<LandmarkVariable>(4, lm_B_pos);
 
     // Compute expected landmark in frame A
-    // vec_A = 2.0 * dcm_AB * [1, 0, 0.5] - [1, 2, 0.5]
-    // vec_A = 2.0 * [0, 1, 0.5] - [1, 2, 0.5] = [0, 2, 1] - [1, 2, 0.5] = [-1, 0, 0.5]
-    Eigen::Vector3d lm_A_expected = 2.0 * dcm_AB * lm_B_pos - origin;
+    // vec_A = 2.0 * dcm_AB * [1, 0, 0.5] + [1, 2, 0.5]
+    // vec_A = 2.0 * [0, 1, 0.5] + [1, 2, 0.5] = [0, 2, 1] + [1, 2, 0.5] = [1, 4, 1.5]
+    Eigen::Vector3d lm_A_expected = 2.0 * dcm_AB * lm_B_pos + origin;
     auto lm_A = std::make_shared<LandmarkVariable>(3, lm_A_expected);
 
     double sigma = 0.5;

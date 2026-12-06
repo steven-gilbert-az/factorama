@@ -151,12 +151,14 @@ class FactorType:
     
       pose_2d_between
     
+      rotation_prior
+
       custom
     """
-    __members__: typing.ClassVar[dict[str, FactorType]]  # value = {'none': <FactorType.none: 0>, 'bearing_observation': <FactorType.bearing_observation: 1>, 'inverse_range_bearing': <FactorType.inverse_range_bearing: 2>, 'generic_prior': <FactorType.generic_prior: 3>, 'generic_between': <FactorType.generic_between: 4>, 'pose_position_prior': <FactorType.pose_position_prior: 5>, 'pose_orientation_prior': <FactorType.pose_orientation_prior: 6>, 'pose_position_between': <FactorType.pose_position_between: 7>, 'pose_orientation_between': <FactorType.pose_orientation_between: 8>, 'plane_factor': <FactorType.plane_factor: 9>, 'plane_prior': <FactorType.plane_prior: 10>, 'bearing_observation_2d': <FactorType.bearing_observation_2d: 11>, 'range_bearing_2d': <FactorType.range_bearing_2d: 12>, 'pose_2d_prior': <FactorType.pose_2d_prior: 13>, 'pose_2d_between': <FactorType.pose_2d_between: 14>, 'custom': <FactorType.custom: 15>}
+    __members__: typing.ClassVar[dict[str, FactorType]]  # value = {'none': <FactorType.none: 0>, 'bearing_observation': <FactorType.bearing_observation: 1>, 'inverse_range_bearing': <FactorType.inverse_range_bearing: 2>, 'generic_prior': <FactorType.generic_prior: 3>, 'generic_between': <FactorType.generic_between: 4>, 'pose_position_prior': <FactorType.pose_position_prior: 5>, 'pose_orientation_prior': <FactorType.pose_orientation_prior: 6>, 'pose_position_between': <FactorType.pose_position_between: 7>, 'pose_orientation_between': <FactorType.pose_orientation_between: 8>, 'plane_factor': <FactorType.plane_factor: 9>, 'plane_prior': <FactorType.plane_prior: 10>, 'bearing_observation_2d': <FactorType.bearing_observation_2d: 11>, 'range_bearing_2d': <FactorType.range_bearing_2d: 12>, 'pose_2d_prior': <FactorType.pose_2d_prior: 13>, 'pose_2d_between': <FactorType.pose_2d_between: 14>, 'rotation_prior': <FactorType.rotation_prior: 15>, 'custom': <FactorType.custom: 16>}
     bearing_observation: typing.ClassVar[FactorType]  # value = <FactorType.bearing_observation: 1>
     bearing_observation_2d: typing.ClassVar[FactorType]  # value = <FactorType.bearing_observation_2d: 11>
-    custom: typing.ClassVar[FactorType]  # value = <FactorType.custom: 15>
+    custom: typing.ClassVar[FactorType]  # value = <FactorType.custom: 16>
     generic_between: typing.ClassVar[FactorType]  # value = <FactorType.generic_between: 4>
     generic_prior: typing.ClassVar[FactorType]  # value = <FactorType.generic_prior: 3>
     inverse_range_bearing: typing.ClassVar[FactorType]  # value = <FactorType.inverse_range_bearing: 2>
@@ -170,6 +172,7 @@ class FactorType:
     pose_position_between: typing.ClassVar[FactorType]  # value = <FactorType.pose_position_between: 7>
     pose_position_prior: typing.ClassVar[FactorType]  # value = <FactorType.pose_position_prior: 5>
     range_bearing_2d: typing.ClassVar[FactorType]  # value = <FactorType.range_bearing_2d: 12>
+    rotation_prior: typing.ClassVar[FactorType]  # value = <FactorType.rotation_prior: 15>
     def __eq__(self, other: typing.Any) -> bool:
         ...
     def __getstate__(self) -> int:

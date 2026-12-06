@@ -50,7 +50,7 @@ namespace factorama
         Eigen::Vector3d delta_rot = dx.segment<3>(3);
 
         // Apply incremental rotation on manifold: R_new = exp(delta_rot) * R
-        Eigen::Matrix3d R_new = ExpMapSO3(delta_rot) * R; // right - multiply perturbation convention
+        Eigen::Matrix3d R_new = ExpMapSO3(delta_rot) * R; // left-multiply perturbation convention
 
         // Update rotation vector (log map)
         Eigen::Vector3d rot_vec_new = LogMapSO3(R_new);

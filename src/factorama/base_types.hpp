@@ -76,6 +76,7 @@ namespace factorama
             range_bearing_2d,
             pose_2d_prior,
             pose_2d_between,
+            rotation_prior,
             custom,
             other,
             num_factor_types
@@ -100,6 +101,7 @@ namespace factorama
             names[range_bearing_2d] = "range_bearing_2d";
             names[pose_2d_prior] = "pose_2d_prior";
             names[pose_2d_between] = "pose_2d_between";
+            names[rotation_prior] = "rotation_prior";
             names[custom] = "custom";
             names[other] = "other";
             return names;
@@ -120,7 +122,7 @@ namespace factorama
                           factor_names[pose_orientation_between] != nullptr && factor_names[plane_factor] != nullptr &&
                           factor_names[plane_prior] != nullptr && factor_names[bearing_observation_2d] != nullptr &&
                           factor_names[range_bearing_2d] != nullptr && factor_names[pose_2d_prior] != nullptr &&
-                          factor_names[pose_2d_between] != nullptr,
+                          factor_names[pose_2d_between] != nullptr && factor_names[rotation_prior] != nullptr,
                       "FactorType: all factor names must be non-null");
     } // namespace FactorType
 

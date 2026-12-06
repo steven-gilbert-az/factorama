@@ -789,10 +789,10 @@ TEST_CASE("Consolidated Integration Tests")
                                      {0.0, 0.0, 1.0}, {1.0, 0.0, 1.0}, {0.0, 1.0, 1.0}, {1.0, 1.0, 1.0}};
 
                                  // Transform keypoints from frame B to frame A using ground truth transform
-                                 // vec_A = scale_AB * dcm_AB * vec_B - B_origin_A
+                                 // vec_A = scale_AB * dcm_AB * vec_B + B_origin_A
                                  std::vector<Eigen::Vector3d> gt_keypoints_A;
                                  for (const auto& pt_B : gt_keypoints_B) {
-                                     Eigen::Vector3d pt_A = gt_scale * gt_dcm_AB * pt_B - gt_B_origin_A;
+                                     Eigen::Vector3d pt_A = gt_scale * gt_dcm_AB * pt_B + gt_B_origin_A;
                                      gt_keypoints_A.push_back(pt_A);
                                  }
 
@@ -947,10 +947,10 @@ TEST_CASE("CoordinateTransformFactor: Integration test with ground truth compari
                                                    {0.5, 0.5, 0.5}, {0.3, 0.7, 0.2}};
 
     // Transform keypoints from frame B to frame A using ground truth transform
-    // vec_A = scale_AB * dcm_AB * vec_B - B_origin_A
+    // vec_A = scale_AB * dcm_AB * vec_B + B_origin_A
     std::vector<Eigen::Vector3d> gt_keypoints_A;
     for (const auto& pt_B : gt_keypoints_B) {
-        Eigen::Vector3d pt_A = gt_scale * gt_dcm_AB * pt_B - gt_B_origin_A;
+        Eigen::Vector3d pt_A = gt_scale * gt_dcm_AB * pt_B + gt_B_origin_A;
         gt_keypoints_A.push_back(pt_A);
     }
 
