@@ -1588,6 +1588,16 @@ TEST_CASE("PlanePriorFactor: dimensions and residual", "[plane][prior][factor]")
         // Distance residual should be (1/0.5) * (-4.0 - (-5.0)) = 2.0
         REQUIRE(std::abs(residual(3) - 2.0) < precision_tol);
     }
+
+    SECTION("Antipodal normal has non-zero residual")
+    {
+        auto plane_flipped = std::make_shared<PlaneVariable>(4, -prior_normal, prior_distance);
+        PlanePriorFactor factor_flipped(3, plane_flipped.get(), prior_normal, prior_distance, normal_sigma,
+                                        distance_sigma);
+
+        Eigen::VectorXd residual = factor_flipped.compute_residual();
+        REQUIRE(std::abs(residual.head<3>().norm() - (2.0 / normal_sigma)) < precision_tol);
+    }
 }
 
 

@@ -33,12 +33,10 @@ namespace factorama
 
         result.resize(4);
 
-        // Normal residual (first 3 components)
-        // Project the difference onto the tangent space at n_current
-        // to ensure we're measuring deviation along the manifold
-        Eigen::Vector3d n_diff = n_current - normal_prior_;
-        Eigen::Matrix3d tangent_projection = Eigen::Matrix3d::Identity() - n_current * n_current.transpose();
-        result.head<3>() = weight_normal_ * tangent_projection * n_diff;
+        // Normal residual (first 3 components): chordal difference on S^2.
+        // ||n - n_prior|| = 2*sin(theta/2) has a unique minimum at n == n_prior
+        // (unlike tangent-projected sin(theta), which vanishes at -n_prior).
+        result.head<3>() = weight_normal_ * (n_current - normal_prior_);
 
         // Distance residual (last component)
         result(3) = weight_distance_ * (d_current - distance_prior_);
@@ -58,25 +56,9 @@ namespace factorama
 
             Eigen::Vector3d n_current = plane_->unit_vector();
 
-            // First 3 rows: normal residual w.r.t. plane parameters
-            // The residual is r = weight * (I - n*n^T) * (n - n_prior)
-            // We need to differentiate this accounting for the fact that both
-            // the projection matrix and (n - n_prior) depend on n.
-            //
-            // Expanding: r = weight * [n*(n^T*n_prior) - n_prior]
-            // So: dr/dn = weight * [(n^T*n_prior)*I + n*n_prior^T]
-            //
-            // But apply_increment normalizes, so effective change is (I - n*n^T)*dx
-            // Therefore: dr/dx = dr/dn * (I - n*n^T)
-            //                  = weight * [(n^T*n_prior)*I + n*n_prior^T] * (I - n*n^T)
-            //                  = weight * [(n^T*n_prior)*I + n*n_prior^T - 2*(n^T*n_prior)*n*n^T]
-
-            double n_dot_prior = n_current.dot(normal_prior_);
-            Eigen::Matrix3d nn_T = n_current * n_current.transpose();
-
+            // apply_increment normalizes n, so dn = (I - n*n^T) * dx
             jacobians[0].block<3, 3>(0, 0) =
-                weight_normal_ * (n_dot_prior * Eigen::Matrix3d::Identity() + n_current * normal_prior_.transpose() -
-                                  2.0 * n_dot_prior * nn_T);
+                weight_normal_ * (Eigen::Matrix3d::Identity() - n_current * n_current.transpose());
 
             // Distance residual w.r.t. distance
             jacobians[0](3, 3) = weight_distance_;
