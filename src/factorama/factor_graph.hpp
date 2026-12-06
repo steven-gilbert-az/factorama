@@ -1,5 +1,6 @@
 #pragma once
 #include <unordered_map>
+#include <utility>
 #include <vector>
 #include <memory>
 #include <iostream>
@@ -34,14 +35,42 @@ namespace factorama
         /**
          * @brief Add a variable to the factor graph
          * @param variable Shared pointer to any Variable subclass (PoseVariable, LandmarkVariable, etc.)
+         *        If variable->id() < 0 (e.g., AUTO_ID), a unique non-negative ID is assigned automatically.
+         * @return The variable's ID in the graph
          */
-        void add_variable(const std::shared_ptr<Variable>& variable);
+        int add_variable(const std::shared_ptr<Variable>& variable);
 
         /**
          * @brief Add a factor (constraint/measurement) to the factor graph
          * @param factor Shared pointer to any Factor subclass (BearingObservationFactor, PriorFactor, etc.)
+         *        If factor->id() < 0 (e.g., AUTO_ID), a unique non-negative ID is assigned automatically.
+         * @return The factor's ID in the graph
          */
-        void add_factor(const std::shared_ptr<Factor>& factor);
+        int add_factor(const std::shared_ptr<Factor>& factor);
+
+        /**
+         * @brief Construct a Variable with AUTO_ID, add it to the graph, and return it
+         */
+        template <typename T, typename... Args>
+        std::shared_ptr<T> emplace_variable(Args&&... args)
+        {
+            static_assert(std::is_base_of_v<Variable, T>, "T must derive from Variable");
+            auto var = std::make_shared<T>(AUTO_ID, std::forward<Args>(args)...);
+            add_variable(var);
+            return var;
+        }
+
+        /**
+         * @brief Construct a Factor with AUTO_ID, add it to the graph, and return it
+         */
+        template <typename T, typename... Args>
+        std::shared_ptr<T> emplace_factor(Args&&... args)
+        {
+            static_assert(std::is_base_of_v<Factor, T>, "T must derive from Factor");
+            auto factor = std::make_shared<T>(AUTO_ID, std::forward<Args>(args)...);
+            add_factor(factor);
+            return factor;
+        }
 
         /**
          * @brief Remove a variable from the graph
@@ -235,6 +264,8 @@ namespace factorama
         std::vector<std::shared_ptr<Factor>> factors_;
 
         // Structure bookkeeping
+        int next_variable_id_ = 0;
+        int next_factor_id_ = 0;
         bool structure_finalized_ = false;
         int structure_revision_ = 0;
         GraphLayout layout_;

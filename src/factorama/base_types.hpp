@@ -126,12 +126,19 @@ namespace factorama
                       "FactorType: all factor names must be non-null");
     } // namespace FactorType
 
+    /// Pass a negative ID (canonically AUTO_ID) to have FactorGraph assign a unique ID on insertion.
+    constexpr int AUTO_ID = -1;
+
+    class FactorGraph;
+
     /// Base class for all optimization variables in the factor graph
     ///
     /// Variables represent the state being optimized (poses, landmarks, etc.)
     /// Each variable has a vector representation for efficient optimization.
     class Variable
     {
+        friend class FactorGraph;
+
     public:
         virtual ~Variable() = default;
 
@@ -193,6 +200,8 @@ namespace factorama
      */
     class Factor
     {
+        friend class FactorGraph;
+
     public:
         virtual ~Factor() = default;
 

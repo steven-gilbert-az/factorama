@@ -348,10 +348,26 @@ PYBIND11_MODULE(_factorama, m) {
         .def_readwrite("damping_parameter", &factorama::OptimizerStats::damping_parameter);
 
     // Bind main classes
+    m.attr("AUTO_ID") = factorama::AUTO_ID;
+
     py::class_<factorama::FactorGraph, std::shared_ptr<factorama::FactorGraph>>(m, "FactorGraph")
         .def(py::init<>())
         .def("add_variable", &factorama::FactorGraph::add_variable)
         .def("add_factor", &factorama::FactorGraph::add_factor)
+        .def("emplace_variable",
+             [](factorama::FactorGraph& self, py::object var_cls, py::args args, py::kwargs kwargs) {
+                 py::object var = var_cls(factorama::AUTO_ID, *args, **kwargs);
+                 self.add_variable(var.cast<std::shared_ptr<factorama::Variable>>());
+                 return var;
+             },
+             "Construct a Variable with AUTO_ID, add it to the graph, and return it")
+        .def("emplace_factor",
+             [](factorama::FactorGraph& self, py::object factor_cls, py::args args, py::kwargs kwargs) {
+                 py::object factor = factor_cls(factorama::AUTO_ID, *args, **kwargs);
+                 self.add_factor(factor.cast<std::shared_ptr<factorama::Factor>>());
+                 return factor;
+             },
+             "Construct a Factor with AUTO_ID, add it to the graph, and return it")
         .def("remove_variable", &factorama::FactorGraph::remove_variable,
              "Remove a variable; fails if any factor still uses it", py::arg("id"))
         .def("force_remove_variable", &factorama::FactorGraph::force_remove_variable,

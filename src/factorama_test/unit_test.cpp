@@ -284,6 +284,46 @@ TEST_CASE("FactorGraph can be edited in place", "[graph][edit]")
 }
 
 
+TEST_CASE("FactorGraph auto-assigns negative IDs and supports emplace helpers", "[graph][auto_id]")
+{
+    FactorGraph graph;
+
+    // Explicit ID 0 occupies the first slot; auto-ID must skip it
+    auto explicit_lm = std::make_shared<LandmarkVariable>(0, Eigen::Vector3d(1.0, 0.0, 0.0));
+    REQUIRE(graph.add_variable(explicit_lm) == 0);
+
+    auto auto_lm = std::make_shared<LandmarkVariable>(AUTO_ID, Eigen::Vector3d(0.0, 2.0, 0.0));
+    const int auto_id = graph.add_variable(auto_lm);
+    REQUIRE(auto_id == 1);
+    REQUIRE(auto_lm->id() == 1);
+
+    // emplace_variable / emplace_factor assign IDs automatically and return typed shared_ptrs
+    auto pose = graph.emplace_variable<PoseVariable>(Eigen::Matrix<double, 6, 1>::Zero());
+    pose->set_constant(true);
+    REQUIRE(pose->id() == 2);
+
+    auto f0 = graph.emplace_factor<GenericPriorFactor>(explicit_lm.get(), Eigen::Vector3d(1.0, 0.0, 0.0), 1.0);
+    auto f1 = graph.emplace_factor<GenericPriorFactor>(auto_lm.get(), Eigen::Vector3d(0.0, 2.0, 0.0), 1.0);
+    auto f2 = std::make_shared<BearingObservationFactor>(-5, pose.get(), auto_lm.get(),
+                                                         Eigen::Vector3d(0.0, 1.0, 0.0), 1.0);
+    REQUIRE(graph.add_factor(f2) == 2);
+    REQUIRE(f0->id() == 0);
+    REQUIRE(f1->id() == 1);
+    REQUIRE(f2->id() == 2);
+
+    // Removing an auto-assigned variable does not reuse its ID
+    graph.force_remove_variable(auto_id);
+    auto next_lm = graph.emplace_variable<LandmarkVariable>(Eigen::Vector3d(0.0, 0.0, 3.0));
+    REQUIRE(next_lm->id() == 3);
+    auto f3 = graph.emplace_factor<GenericPriorFactor>(next_lm.get(), Eigen::Vector3d(0.0, 0.0, 3.0), 1.0);
+    REQUIRE(f3->id() == 3);
+
+    graph.finalize_structure();
+    REQUIRE(graph.num_values() == 6);
+    REQUIRE(graph.compute_full_residual_vector().norm() < 1e-12);
+}
+
+
 TEST_CASE("SO(3) exponential and logarithmic maps round trip", "[SO3]")
 {
     const std::vector<Eigen::Vector3d> test_omegas = {

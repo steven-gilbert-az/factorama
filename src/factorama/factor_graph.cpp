@@ -7,26 +7,44 @@
 
 namespace factorama
 {
-    void FactorGraph::add_variable(const std::shared_ptr<Variable>& variable)
+    int FactorGraph::add_variable(const std::shared_ptr<Variable>& variable)
     {
-        if (variables_map_.find(variable->id()) != variables_map_.end()) {
+        if (variable == nullptr) {
+            throw std::runtime_error("Cannot add null variable to factor graph.");
+        }
+        if (variable->id() < 0) {
+            while (variables_map_.find(next_variable_id_) != variables_map_.end()) {
+                ++next_variable_id_;
+            }
+            variable->id_ = next_variable_id_++;
+        } else if (variables_map_.find(variable->id()) != variables_map_.end()) {
             throw std::runtime_error("Variable with ID " + std::to_string(variable->id()) +
                                      " already exists in factor graph. Variable IDs must be unique.");
         }
         variables_map_[variable->id()] = variable.get();
         variables_vector_.push_back(variable);
         mark_structure_changed();
+        return variable->id();
     }
 
-    void FactorGraph::add_factor(const std::shared_ptr<Factor>& factor)
+    int FactorGraph::add_factor(const std::shared_ptr<Factor>& factor)
     {
-        if (factors_map_.find(factor->id()) != factors_map_.end()) {
+        if (factor == nullptr) {
+            throw std::runtime_error("Cannot add null factor to factor graph.");
+        }
+        if (factor->id() < 0) {
+            while (factors_map_.find(next_factor_id_) != factors_map_.end()) {
+                ++next_factor_id_;
+            }
+            factor->id_ = next_factor_id_++;
+        } else if (factors_map_.find(factor->id()) != factors_map_.end()) {
             throw std::runtime_error("Factor with ID " + std::to_string(factor->id()) +
                                      " already exists in factor graph. Factor IDs must be unique.");
         }
         factors_map_[factor->id()] = factor.get();
         factors_.push_back(factor);
         mark_structure_changed();
+        return factor->id();
     }
 
     void FactorGraph::remove_variable(int id)
