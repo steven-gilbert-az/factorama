@@ -237,6 +237,12 @@ TEST_CASE("Sparse Jacobian matches dense Jacobian", "[jacobian][graph]")
     const Eigen::SparseMatrix<double> sparse_after_move = graph.compute_sparse_jacobian_matrix();
 
     REQUIRE(is_approx_equal(dense_after_move, Eigen::MatrixXd(sparse_after_move), 1e-12));
+
+    // Robust kernels must scale both dense and sparse Jacobians consistently
+    position_prior->set_kernel(std::make_shared<HuberKernel>(0.1));
+    const Eigen::MatrixXd dense_with_kernel = graph.compute_full_jacobian_matrix();
+    const Eigen::SparseMatrix<double> sparse_with_kernel = graph.compute_sparse_jacobian_matrix();
+    REQUIRE(is_approx_equal(dense_with_kernel, Eigen::MatrixXd(sparse_with_kernel), 1e-12));
 }
 
 
@@ -375,6 +381,14 @@ TEST_CASE("FactorGraph can be edited in place", "[graph][edit]")
     REQUIRE(is_approx_equal(Eigen::MatrixXd(graph.compute_sparse_jacobian_matrix()),
                             Eigen::MatrixXd(fresh.compute_sparse_jacobian_matrix()), 1e-12));
     REQUIRE(is_approx_equal(graph.compute_full_residual_vector(), fresh.compute_full_residual_vector(), 1e-12));
+
+    // Toggling variable constness and re-finalizing must rebuild the layout
+    const int revision_before_unfreeze = graph.structure_revision();
+    pose->set_constant(false);
+    graph.finalize_structure();
+    REQUIRE(graph.structure_revision() == revision_before_unfreeze + 1);
+    REQUIRE(graph.num_values() == 15);
+    REQUIRE(graph.compute_sparse_jacobian_matrix().cols() == 15);
 }
 
 

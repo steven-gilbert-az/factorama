@@ -93,7 +93,7 @@ namespace factorama
             return unit_vector_.dot(point_pos_W) + distance_from_origin_;
         }
 
-        void print(std::ostream& os) const override
+        void print(std::ostream& os = std::cout) const override
         {
             os << name() << '\n';
             os << "Normal: " << unit_vector_.transpose() << '\n';

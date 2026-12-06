@@ -50,7 +50,7 @@ namespace factorama
         void clip_inverse_range();
         void set_value_from_vector(const Eigen::VectorXd& x) override;
         void apply_increment(const Eigen::VectorXd& dx) override;
-        void print(std::ostream& os) const override;
+        void print(std::ostream& os = std::cout) const override;
         Eigen::Vector3d pos_W() const;
         std::shared_ptr<Variable> clone() const override;
 

@@ -317,5 +317,12 @@ TEST_CASE("Huber kernel limits the influence of an outlier", "[optimizer][kernel
         REQUIRE(optimizer.current_stats_.valid);
         REQUIRE(std::abs(graph->get_variable(1)->value().x() - 1.0 / 3.0) < 1e-5);
         REQUIRE(graph->robust_cost() < graph->quadratic_cost());
+        REQUIRE(std::abs(2.0 * graph->robust_cost() - optimizer.current_stats_.chi2) < 1e-12);
+    }
+
+    SECTION("invalid delta is rejected")
+    {
+        REQUIRE_THROWS_AS(HuberKernel(0.0), std::invalid_argument);
+        REQUIRE_THROWS_AS(HuberKernel(-1.0), std::invalid_argument);
     }
 }

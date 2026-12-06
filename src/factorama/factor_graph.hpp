@@ -2,6 +2,7 @@
 #include <unordered_map>
 #include <vector>
 #include <memory>
+#include <iostream>
 #include <ostream>
 #include <type_traits>
 #include <Eigen/Sparse>
@@ -174,9 +175,10 @@ namespace factorama
         }
 
         // Print helpers
-        void print_structure(std::ostream& os) const;
-        void print_variables(std::ostream& os) const;
+        void print_structure(std::ostream& os = std::cout) const;
+        void print_variables(std::ostream& os = std::cout) const;
         void print_jacobian_and_residual(std::ostream& os, bool detailed = false);
+        void print_jacobian_and_residual(bool detailed = false) { print_jacobian_and_residual(std::cout, detailed); }
 
         // Basic stats
         int num_variables() const { return static_cast<int>(variables_vector_.size()); }

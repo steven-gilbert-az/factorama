@@ -90,7 +90,7 @@ int main() {
     optimizer.optimize();
 
     // Print final variable states
-    graph.print_variables(std::cout);
+    graph.print_variables();
 
     // Run jacobian test
     graph.detailed_factor_test(1e-6, true);

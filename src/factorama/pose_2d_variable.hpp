@@ -68,7 +68,7 @@ namespace factorama
          */
         void set_theta(double theta);
 
-        void print(std::ostream& os) const override;
+        void print(std::ostream& os = std::cout) const override;
 
         std::shared_ptr<Variable> clone() const override;
 

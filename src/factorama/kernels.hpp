@@ -1,7 +1,7 @@
 #pragma once
 #include <algorithm>
-#include <cassert>
 #include <cmath>
+#include <stdexcept>
 #include <Eigen/Dense>
 
 namespace factorama
@@ -40,7 +40,9 @@ namespace factorama
         explicit HuberKernel(double delta)
             : delta_(delta)
         {
-            assert(delta > 0.0 && "HuberKernel delta must be greater than zero");
+            if (!(delta > 0.0)) {
+                throw std::invalid_argument("HuberKernel delta must be greater than zero");
+            }
         }
 
         double weight(double squared_norm) const override

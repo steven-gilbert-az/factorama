@@ -166,7 +166,7 @@ namespace factorama
         virtual std::string name() const { return VariableType::variable_names[int(type())] + std::to_string(id()); }
 
         /// Print variable information to the given stream
-        virtual void print(std::ostream& os) const
+        virtual void print(std::ostream& os = std::cout) const
         {
             os << name() << '\n';
             os << "Value: " << value().transpose() << '\n';

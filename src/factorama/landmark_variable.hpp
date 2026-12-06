@@ -57,7 +57,7 @@ namespace factorama
          */
         void set_pos_W(Eigen::Vector3d pos) { pos_W_ = pos; }
 
-        void print(std::ostream& os) const override
+        void print(std::ostream& os = std::cout) const override
         {
             os << name() << '\n';
             os << "Pos: \n" << pos_W() << '\n';

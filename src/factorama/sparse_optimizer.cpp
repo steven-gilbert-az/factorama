@@ -1,4 +1,6 @@
 #include "factorama/sparse_optimizer.hpp"
+#include <algorithm>
+#include <cmath>
 #include <iostream>
 #include <iomanip>
 #include <stdexcept>
@@ -248,8 +250,11 @@ namespace factorama
                     break;
                 }
 
-                // Check convergence based on residual improvement
-                double residual_improvement = prev_stats.residual_norm - current_stats_.residual_norm;
+                // Check convergence based on objective cost improvement (equals residual_norm without kernels)
+                const double prev_cost_norm = std::sqrt(std::max(0.0, prev_stats.chi2));
+                const double current_cost_norm = std::sqrt(std::max(0.0, current_stats_.chi2));
+                const double initial_cost_norm = std::sqrt(std::max(0.0, initial_stats_.chi2));
+                const double residual_improvement = prev_cost_norm - current_cost_norm;
 
                 if (residual_improvement < 0.0) {
                     // TODO: revert the update if the residual went up
@@ -258,7 +263,7 @@ namespace factorama
                                   << residual_improvement << std::endl;
                     }
                     // Check if we've diverged beyond the initial state
-                    if (current_stats_.residual_norm >= initial_stats_.residual_norm) {
+                    if (current_cost_norm >= initial_cost_norm) {
                         current_stats_.status = OptimizerStatus::DIVERGED;
                     } else {
                         current_stats_.status = OptimizerStatus::SUCCESS;
@@ -274,10 +279,10 @@ namespace factorama
                 }
 
                 // Check for divergence
-                if (current_stats_.residual_norm > 10.0 * initial_stats_.residual_norm) {
+                if (current_cost_norm > 10.0 * initial_cost_norm) {
                     if (settings_.verbose) {
                         std::cout << "[SparseOptimizer] Diverged: Residual norm too large ("
-                                  << current_stats_.residual_norm << " > 10 * " << initial_stats_.residual_norm
+                                  << current_cost_norm << " > 10 * " << initial_cost_norm
                                   << ")\n";
                     }
                     current_stats_.valid = false;
@@ -392,6 +397,7 @@ namespace factorama
             solve_stopwatch_.start();
             solver_cache_.update(H_, graph_->structure_revision());
             if (solver_cache_.info() != Eigen::Success) {
+                solve_stopwatch_.stop();
                 // If factorization fails, increase damping and try again
                 current_stats_.damping_parameter *= settings_.lambda_up_factor;
                 lm_attempts++;
@@ -406,6 +412,7 @@ namespace factorama
             const HessianCondition condition = assess_hessian_condition(solver_cache_.vectorD());
 
             if (!condition.is_usable()) {
+                solve_stopwatch_.stop();
                 // Hessian is ill-conditioned, increase damping and try again
                 current_stats_.damping_parameter *= settings_.lambda_up_factor;
                 lm_attempts++;
@@ -420,6 +427,7 @@ namespace factorama
 
             dx = solver_cache_.solve(b_);
             if (solver_cache_.info() != Eigen::Success) {
+                solve_stopwatch_.stop();
                 current_stats_.damping_parameter *= settings_.lambda_up_factor;
                 lm_attempts++;
                 if (settings_.verbose) {
@@ -510,6 +518,11 @@ namespace factorama
             // Set minimal step for convergence detection
             dx = Eigen::VectorXd::Zero(dx.size());
             new_cost = current_cost;
+
+            // Refresh graph residual/cost caches so robust_cost() and quadratic_cost()
+            // match the restored variables rather than the rejected trial step.
+            graph_->compute_full_residual_vector(residual1_);
+            residual1_valid_ = true;
         }
 
         // Step 7: Update statistics (use final accepted state)

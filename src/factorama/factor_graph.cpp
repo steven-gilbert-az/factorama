@@ -1,6 +1,7 @@
 #include "factorama/factor_graph.hpp"
 #include "factorama/numerical_jacobian.hpp"
 #include <algorithm>
+#include <cmath>
 #include <stdexcept>
 #include <iostream>
 
@@ -56,25 +57,30 @@ namespace factorama
 
     void FactorGraph::force_remove_variable(int id)
     {
-        if (variables_map_.find(id) == variables_map_.end()) {
+        auto map_it = variables_map_.find(id);
+        if (map_it == variables_map_.end()) {
             throw std::runtime_error("Variable with ID " + std::to_string(id) + " not found in factor graph.");
         }
 
-        std::vector<int> dependent_factor_ids;
-        for (const auto& factor : factors_) {
-            for (const auto& variable : factor->variables()) {
-                if (variable != nullptr && variable->id() == id) {
-                    dependent_factor_ids.push_back(factor->id());
-                    break;
-                }
-            }
-        }
+        factors_.erase(std::remove_if(factors_.begin(), factors_.end(),
+                                      [this, id](const std::shared_ptr<Factor>& factor) {
+                                          for (const auto& variable : factor->variables()) {
+                                              if (variable != nullptr && variable->id() == id) {
+                                                  factors_map_.erase(factor->id());
+                                                  return true;
+                                              }
+                                          }
+                                          return false;
+                                      }),
+                       factors_.end());
 
-        for (int factor_id : dependent_factor_ids) {
-            remove_factor(factor_id);
-        }
-
-        remove_variable(id);
+        variables_map_.erase(map_it);
+        variables_vector_.erase(std::remove_if(variables_vector_.begin(), variables_vector_.end(),
+                                               [id](const std::shared_ptr<Variable>& variable) {
+                                                   return variable->id() == id;
+                                               }),
+                                variables_vector_.end());
+        mark_structure_changed();
     }
 
     void FactorGraph::remove_factor(int id)
@@ -207,6 +213,14 @@ namespace factorama
 
             std::vector<Eigen::MatrixXd> jacobians;
             factor->compute_jacobians(jacobians);
+
+            double row_scale = 1.0;
+            if (const ResidualKernel *kernel = factor->kernel().get()) {
+                Eigen::VectorXd raw_residual(factor_placement.residual_dim);
+                factor->compute_residual(raw_residual);
+                row_scale = std::sqrt(kernel->weight(raw_residual.squaredNorm()));
+            }
+
             const auto& variables = factor->variables();
 
             for (size_t i = 0; i < variables.size(); ++i) {
@@ -250,7 +264,7 @@ namespace factorama
                         ", actual: " + std::to_string(Ji.cols()) + "factor " + factor->name() + ", var " + var->name());
                 }
 
-                cached_jacobian_.block(row_offset, col_offset, Ji.rows(), Ji.cols()) = Ji;
+                cached_jacobian_.block(row_offset, col_offset, Ji.rows(), Ji.cols()) = row_scale * Ji;
             }
         }
 
@@ -271,7 +285,19 @@ namespace factorama
     void FactorGraph::finalize_structure()
     {
         if (structure_finalized_) {
-            return;
+            bool constness_changed = false;
+            for (const auto& var : variables_vector_) {
+                bool valid = false;
+                const auto placement = layout_.variable_placement(var->id(), valid);
+                const int expected_dim = var->is_constant() ? 0 : var->size();
+                if (!valid || placement.dim != expected_dim) {
+                    constness_changed = true;
+                    break;
+                }
+            }
+            if (!constness_changed) {
+                return;
+            }
         }
 
         layout_.build(variables_vector_, factors_);

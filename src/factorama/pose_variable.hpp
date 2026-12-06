@@ -80,7 +80,7 @@ namespace factorama
          * @param dcm_CW New rotation matrix from world to camera frame
          */
         void set_dcm_CW(const Eigen::Matrix3d& dcm_CW);
-        void print(std::ostream& os) const override;
+        void print(std::ostream& os = std::cout) const override;
         std::shared_ptr<Variable> clone() const override;
 
     private:
