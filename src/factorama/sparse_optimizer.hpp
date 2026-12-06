@@ -69,10 +69,9 @@ namespace factorama
         // Enable rank deficiency check (may cost extra time)
         bool check_rank_deficiency = false;
 
-        // Keep taking steps until max_num_iterations is reached, ignoring convergence and
-        // divergence early exits. Used by benchmarks so every method does the same amount of
-        // work. Hard solver failures (singular Hessian, failed factorization) still stop the run.
-        bool force_max_iterations = false;
+        // Run all max_num_iterations steps without stopping early on convergence or divergence.
+        // Hard solver failures (singular Hessian, failed factorization) still stop the run.
+        bool force_all_iterations = false;
     };
 
     /**

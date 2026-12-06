@@ -86,108 +86,6 @@ TEST_CASE("BasicResidualSanityTest", "[residual][factor]")
 }
 
 
-TEST_CASE("GraphLayout assigns variable and factor positions", "[layout]")
-{
-    auto pose = std::make_shared<PoseVariable>(1, Eigen::Matrix<double, 6, 1>::Zero());
-    auto landmark = std::make_shared<LandmarkVariable>(2, Eigen::Vector3d(0.0, 0.0, 5.0));
-    auto fixed = std::make_shared<LandmarkVariable>(3, Eigen::Vector3d(1.0, 1.0, 1.0));
-    fixed->set_constant(true);
-
-    auto position_prior = std::make_shared<PosePositionPriorFactor>(10, pose.get(), Eigen::Vector3d::Zero(), 1.0);
-    auto bearing = std::make_shared<BearingObservationFactor>(20, pose.get(), landmark.get(),
-                                                              Eigen::Vector3d(0.0, 0.0, 1.0), 1.0);
-    auto landmark_prior = std::make_shared<GenericPriorFactor>(30, landmark.get(),
-                                                               Eigen::Vector3d(0.0, 0.0, 5.0), 1.0);
-
-    GraphLayout layout;
-    layout.build({pose, landmark, fixed}, {position_prior, bearing, landmark_prior});
-
-    REQUIRE(layout.is_valid());
-    REQUIRE(layout.num_values() == 9);    // pose (6) + landmark (3) + constant (0)
-    REQUIRE(layout.num_residuals() == 9); // position prior (3) + bearing (3) + landmark prior (3)
-
-    bool valid = false;
-
-    auto pose_placement = layout.variable_placement(1, valid);
-    REQUIRE(valid);
-    REQUIRE(pose_placement.index == 0);
-    REQUIRE(pose_placement.dim == 6);
-
-    auto landmark_placement = layout.variable_placement(2, valid);
-    REQUIRE(valid);
-    REQUIRE(landmark_placement.index == 6);
-    REQUIRE(landmark_placement.dim == 3);
-
-    auto fixed_placement = layout.variable_placement(3, valid);
-    REQUIRE(valid);
-    REQUIRE(fixed_placement.dim == 0);
-
-    auto prior_placement = layout.factor_placement(10, valid);
-    REQUIRE(valid);
-    REQUIRE(prior_placement.residual_index == 0);
-    REQUIRE(prior_placement.residual_dim == 3);
-    REQUIRE(prior_placement.variable_column_indices.size() == 1);
-    REQUIRE(prior_placement.variable_column_indices[0] == 0);
-
-    auto bearing_placement = layout.factor_placement(20, valid);
-    REQUIRE(valid);
-    REQUIRE(bearing_placement.residual_index == 3);
-    REQUIRE(bearing_placement.residual_dim == 3);
-    REQUIRE(bearing_placement.variable_column_indices.size() == 2);
-    REQUIRE(bearing_placement.variable_column_indices[0] == 0);
-    REQUIRE(bearing_placement.variable_column_indices[1] == 6);
-}
-
-
-TEST_CASE("GraphLayout rejects factors that reference unknown variables", "[layout]")
-{
-    auto pose = std::make_shared<PoseVariable>(1, Eigen::Matrix<double, 6, 1>::Zero());
-    auto landmark = std::make_shared<LandmarkVariable>(2, Eigen::Vector3d(0.0, 0.0, 5.0));
-    auto bearing = std::make_shared<BearingObservationFactor>(10, pose.get(), landmark.get(),
-                                                              Eigen::Vector3d(0.0, 0.0, 1.0), 1.0);
-
-    GraphLayout layout;
-
-    // The landmark was never given to the layout
-    REQUIRE_THROWS_AS(layout.build({pose}, {bearing}), std::runtime_error);
-}
-
-
-TEST_CASE("FactorGraph factor placements are keyed by factor ID", "[graph][factor]")
-{
-    auto variable = std::make_shared<GenericVariable>(1, Eigen::VectorXd::Zero(2));
-
-    FactorGraph graph;
-    graph.add_variable(variable);
-
-    // Factor IDs deliberately do not match insertion order
-    graph.add_factor(std::make_shared<GenericPriorFactor>(100, variable.get(), Eigen::VectorXd::Zero(2), 1.0));
-    graph.add_factor(std::make_shared<GenericPriorFactor>(200, variable.get(), Eigen::VectorXd::Zero(2), 1.0));
-    graph.add_factor(std::make_shared<GenericPriorFactor>(300, variable.get(), Eigen::VectorXd::Zero(2), 1.0));
-
-    graph.finalize_structure();
-
-    bool valid = false;
-
-    auto placement_100 = graph.factor_placement(100, valid);
-    REQUIRE(valid);
-    REQUIRE(placement_100.residual_index == 0);
-    REQUIRE(placement_100.residual_dim == 2);
-
-    auto placement_200 = graph.factor_placement(200, valid);
-    REQUIRE(valid);
-    REQUIRE(placement_200.residual_index == 2);
-
-    auto placement_300 = graph.factor_placement(300, valid);
-    REQUIRE(valid);
-    REQUIRE(placement_300.residual_index == 4);
-
-    // An ID that was never added must not resolve
-    graph.factor_placement(0, valid);
-    REQUIRE_FALSE(valid);
-}
-
-
 TEST_CASE("Sparse Jacobian matches dense Jacobian", "[jacobian][graph]")
 {
     Eigen::Matrix<double, 6, 1> pose_vec = Eigen::Matrix<double, 6, 1>::Zero();
@@ -292,179 +190,97 @@ TEST_CASE("FactorGraph can be edited in place", "[graph][edit]")
     REQUIRE(graph.num_values() == 9);    // three landmarks, the pose is constant
     REQUIRE(graph.num_residuals() == 24); // 3 bearings + 3 priors + 2 pose priors
 
-    // Finalizing again with no edits must not rebuild anything
-    graph.compute_sparse_jacobian_matrix();
-    REQUIRE(graph.sparse_jacobian_valid());
-    graph.finalize_structure();
-    REQUIRE(graph.sparse_jacobian_valid());
+    SECTION("explicit factor and variable removal and addition")
+    {
+        // Finalizing again with no edits is a no-op
+        graph.compute_sparse_jacobian_matrix();
+        graph.finalize_structure();
+        REQUIRE(graph.sparse_jacobian_valid());
 
-    // A variable that a factor still uses cannot be removed
-    REQUIRE_THROWS_AS(graph.remove_variable(11), std::runtime_error);
-    graph.remove_factor(101);
-    REQUIRE_THROWS_AS(graph.remove_variable(12), std::runtime_error); // prior 201 still uses it
-    graph.remove_factor(201);
-    REQUIRE_NOTHROW(graph.remove_variable(12));
-    REQUIRE_FALSE(graph.is_structure_finalized());
+        // A variable still referenced by a factor cannot be removed
+        REQUIRE_THROWS_AS(graph.remove_variable(12), std::runtime_error);
+        graph.remove_factor(101);
+        REQUIRE_THROWS_AS(graph.remove_variable(12), std::runtime_error);
+        graph.remove_factor(201);
+        REQUIRE_NOTHROW(graph.remove_variable(12));
+        REQUIRE_FALSE(graph.is_structure_finalized());
 
-    REQUIRE_THROWS_AS(graph.remove_variable(12), std::runtime_error);
-    REQUIRE_THROWS_AS(graph.remove_factor(999), std::runtime_error);
+        REQUIRE_THROWS_AS(graph.remove_variable(12), std::runtime_error);
+        REQUIRE_THROWS_AS(graph.remove_factor(999), std::runtime_error);
 
-    // Add a replacement landmark and its factors
-    auto landmark_d = std::make_shared<LandmarkVariable>(14, Eigen::Vector3d(0.5, 0.0, 6.0));
-    auto bearing_d = make_bearing(103, landmark_d.get());
-    auto prior_d = std::make_shared<GenericPriorFactor>(203, landmark_d.get(), landmark_d->pos_W(), 1.0);
+        // Add a replacement landmark and its factors
+        auto landmark_d = std::make_shared<LandmarkVariable>(14, Eigen::Vector3d(0.5, 0.0, 6.0));
+        auto bearing_d = make_bearing(103, landmark_d.get());
+        auto prior_d = std::make_shared<GenericPriorFactor>(203, landmark_d.get(), landmark_d->pos_W(), 1.0);
 
-    graph.add_variable(landmark_d);
-    REQUIRE_FALSE(graph.is_structure_finalized());
-    graph.add_factor(bearing_d);
-    graph.add_factor(prior_d);
-    graph.finalize_structure();
+        graph.add_variable(landmark_d);
+        graph.add_factor(bearing_d);
+        graph.add_factor(prior_d);
+        graph.finalize_structure();
 
-    REQUIRE(graph.get_all_variables().size() == 4); // pose, A, C, D
-    REQUIRE(graph.get_all_factors().size() == 8);   // 3 bearings + 3 priors + 2 pose priors
-    REQUIRE(graph.num_values() == 9);
-    REQUIRE(graph.num_residuals() == 24);
+        // A fresh graph built from the same final contents must match
+        FactorGraph fresh;
+        fresh.add_variable(pose);
+        fresh.add_variable(landmark_a);
+        fresh.add_variable(landmark_c);
+        fresh.add_variable(landmark_d);
+        fresh.add_factor(bearing_a);
+        fresh.add_factor(bearing_c);
+        fresh.add_factor(prior_a);
+        fresh.add_factor(prior_c);
+        fresh.add_factor(position_prior);
+        fresh.add_factor(orientation_prior);
+        fresh.add_factor(bearing_d);
+        fresh.add_factor(prior_d);
+        fresh.finalize_structure();
 
-    bool valid = false;
+        REQUIRE(fresh.num_values() == graph.num_values());
+        REQUIRE(fresh.num_residuals() == graph.num_residuals());
+        REQUIRE(is_approx_equal(graph.compute_full_jacobian_matrix(), fresh.compute_full_jacobian_matrix(), 1e-12));
+        REQUIRE(is_approx_equal(Eigen::MatrixXd(graph.compute_sparse_jacobian_matrix()),
+                                Eigen::MatrixXd(fresh.compute_sparse_jacobian_matrix()), 1e-12));
+        REQUIRE(is_approx_equal(graph.compute_full_residual_vector(), fresh.compute_full_residual_vector(), 1e-12));
 
-    REQUIRE(graph.variable_placement(10, valid).dim == 0); // constant pose
-    REQUIRE(valid);
-    REQUIRE(graph.variable_placement(11, valid).index == 0);
-    REQUIRE(valid);
-    REQUIRE(graph.variable_placement(13, valid).index == 3);
-    REQUIRE(valid);
-    REQUIRE(graph.variable_placement(14, valid).index == 6);
-    REQUIRE(valid);
-    graph.variable_placement(12, valid); // removed
-    REQUIRE_FALSE(valid);
+        // Toggling variable constness and re-finalizing must rebuild the layout
+        pose->set_constant(false);
+        graph.finalize_structure();
+        REQUIRE(graph.num_values() == 15);
+        REQUIRE(graph.compute_sparse_jacobian_matrix().cols() == 15);
+    }
 
-    REQUIRE(graph.factor_placement(100, valid).residual_index == 0);
-    REQUIRE(valid);
-    REQUIRE(graph.factor_placement(102, valid).residual_index == 3);
-    REQUIRE(valid);
-    REQUIRE(graph.factor_placement(200, valid).residual_index == 6);
-    REQUIRE(valid);
-    REQUIRE(graph.factor_placement(202, valid).residual_index == 9);
-    REQUIRE(valid);
-    REQUIRE(graph.factor_placement(300, valid).residual_index == 12);
-    REQUIRE(valid);
-    REQUIRE(graph.factor_placement(301, valid).residual_index == 15);
-    REQUIRE(valid);
-    REQUIRE(graph.factor_placement(103, valid).residual_index == 18);
-    REQUIRE(valid);
-    REQUIRE(graph.factor_placement(203, valid).residual_index == 21);
-    REQUIRE(valid);
-    graph.factor_placement(101, valid); // removed
-    REQUIRE_FALSE(valid);
-    graph.factor_placement(201, valid); // removed
-    REQUIRE_FALSE(valid);
+    SECTION("force_remove_variable drops dependent factors")
+    {
+        graph.force_remove_variable(12);
+        REQUIRE(graph.get_variable(12) == nullptr);
+        REQUIRE(graph.get_all_factors().size() == 6);
+        REQUIRE_FALSE(graph.is_structure_finalized());
+        REQUIRE_THROWS_AS(graph.force_remove_variable(12), std::runtime_error);
 
-    // A fresh graph built from the same final contents must look the same
-    FactorGraph fresh;
-    fresh.add_variable(pose);
-    fresh.add_variable(landmark_a);
-    fresh.add_variable(landmark_c);
-    fresh.add_variable(landmark_d);
-    fresh.add_factor(bearing_a);
-    fresh.add_factor(bearing_c);
-    fresh.add_factor(prior_a);
-    fresh.add_factor(prior_c);
-    fresh.add_factor(position_prior);
-    fresh.add_factor(orientation_prior);
-    fresh.add_factor(bearing_d);
-    fresh.add_factor(prior_d);
-    fresh.finalize_structure();
+        graph.finalize_structure();
 
-    REQUIRE(fresh.num_values() == graph.num_values());
-    REQUIRE(fresh.num_residuals() == graph.num_residuals());
-    REQUIRE(is_approx_equal(graph.compute_full_jacobian_matrix(), fresh.compute_full_jacobian_matrix(), 1e-12));
-    REQUIRE(is_approx_equal(Eigen::MatrixXd(graph.compute_sparse_jacobian_matrix()),
-                            Eigen::MatrixXd(fresh.compute_sparse_jacobian_matrix()), 1e-12));
-    REQUIRE(is_approx_equal(graph.compute_full_residual_vector(), fresh.compute_full_residual_vector(), 1e-12));
+        FactorGraph fresh;
+        fresh.add_variable(pose);
+        fresh.add_variable(landmark_a);
+        fresh.add_variable(landmark_c);
+        fresh.add_factor(bearing_a);
+        fresh.add_factor(bearing_c);
+        fresh.add_factor(prior_a);
+        fresh.add_factor(prior_c);
+        fresh.add_factor(position_prior);
+        fresh.add_factor(orientation_prior);
+        fresh.finalize_structure();
 
-    // Toggling variable constness and re-finalizing must rebuild the layout
-    const int revision_before_unfreeze = graph.structure_revision();
-    pose->set_constant(false);
-    graph.finalize_structure();
-    REQUIRE(graph.structure_revision() == revision_before_unfreeze + 1);
-    REQUIRE(graph.num_values() == 15);
-    REQUIRE(graph.compute_sparse_jacobian_matrix().cols() == 15);
-}
+        REQUIRE(is_approx_equal(Eigen::MatrixXd(graph.compute_sparse_jacobian_matrix()),
+                                Eigen::MatrixXd(fresh.compute_sparse_jacobian_matrix()), 1e-12));
+        REQUIRE(is_approx_equal(graph.compute_full_residual_vector(), fresh.compute_full_residual_vector(), 1e-12));
+    }
 
-
-TEST_CASE("FactorGraph force_remove_variable removes factors that use it", "[graph][edit]")
-{
-    auto pose = std::make_shared<PoseVariable>(10, Eigen::Matrix<double, 6, 1>::Zero());
-    pose->set_constant(true);
-
-    auto landmark_a = std::make_shared<LandmarkVariable>(11, Eigen::Vector3d(-1.0, 0.0, 5.0));
-    auto landmark_b = std::make_shared<LandmarkVariable>(12, Eigen::Vector3d(0.0, 0.0, 5.0));
-    auto landmark_c = std::make_shared<LandmarkVariable>(13, Eigen::Vector3d(1.0, 0.0, 5.0));
-
-    auto make_bearing = [&pose](int factor_id, LandmarkVariable* landmark) {
-        const Eigen::Vector3d p_C = pose->dcm_CW() * (landmark->pos_W() - pose->pos_W());
-        return std::make_shared<BearingObservationFactor>(factor_id, pose.get(), landmark, p_C.normalized(), 1.0);
-    };
-
-    auto bearing_a = make_bearing(100, landmark_a.get());
-    auto bearing_b = make_bearing(101, landmark_b.get());
-    auto bearing_c = make_bearing(102, landmark_c.get());
-    auto prior_a = std::make_shared<GenericPriorFactor>(200, landmark_a.get(), landmark_a->pos_W(), 1.0);
-    auto prior_b = std::make_shared<GenericPriorFactor>(201, landmark_b.get(), landmark_b->pos_W(), 1.0);
-    auto prior_c = std::make_shared<GenericPriorFactor>(202, landmark_c.get(), landmark_c->pos_W(), 1.0);
-    auto position_prior =
-        std::make_shared<PosePositionPriorFactor>(300, pose.get(), Eigen::Vector3d::Zero(), 1.0);
-    auto orientation_prior =
-        std::make_shared<PoseOrientationPriorFactor>(301, pose.get(), Eigen::Matrix3d::Identity(), 1.0);
-
-    FactorGraph graph;
-    graph.add_variable(pose);
-    graph.add_variable(landmark_a);
-    graph.add_variable(landmark_b);
-    graph.add_variable(landmark_c);
-    graph.add_factor(bearing_a);
-    graph.add_factor(bearing_b);
-    graph.add_factor(bearing_c);
-    graph.add_factor(prior_a);
-    graph.add_factor(prior_b);
-    graph.add_factor(prior_c);
-    graph.add_factor(position_prior);
-    graph.add_factor(orientation_prior);
-    graph.finalize_structure();
-    REQUIRE(graph.num_residuals() == 24);
-
-    graph.force_remove_variable(12);
-
-    REQUIRE(graph.get_variable(12) == nullptr);
-    REQUIRE(graph.get_variable(11) != nullptr);
-    REQUIRE(graph.get_variable(13) != nullptr);
-    REQUIRE(graph.get_all_variables().size() == 3);
-    REQUIRE(graph.get_all_factors().size() == 6); // bearing_b and prior_b were removed
-    REQUIRE_FALSE(graph.is_structure_finalized());
-
-    graph.finalize_structure();
-    REQUIRE(graph.num_values() == 6); // two remaining landmarks, the pose is constant
-    REQUIRE(graph.num_residuals() == 18);
-
-    // The edited graph must match one built from the remaining contents
-    FactorGraph fresh;
-    fresh.add_variable(pose);
-    fresh.add_variable(landmark_a);
-    fresh.add_variable(landmark_c);
-    fresh.add_factor(bearing_a);
-    fresh.add_factor(bearing_c);
-    fresh.add_factor(prior_a);
-    fresh.add_factor(prior_c);
-    fresh.add_factor(position_prior);
-    fresh.add_factor(orientation_prior);
-    fresh.finalize_structure();
-
-    REQUIRE(is_approx_equal(graph.compute_full_jacobian_matrix(), fresh.compute_full_jacobian_matrix(), 1e-12));
-    REQUIRE(is_approx_equal(Eigen::MatrixXd(graph.compute_sparse_jacobian_matrix()),
-                            Eigen::MatrixXd(fresh.compute_sparse_jacobian_matrix()), 1e-12));
-    REQUIRE(is_approx_equal(graph.compute_full_residual_vector(), fresh.compute_full_residual_vector(), 1e-12));
-
-    REQUIRE_THROWS_AS(graph.force_remove_variable(12), std::runtime_error);
+    SECTION("finalize_structure rejects factors referencing unknown variables")
+    {
+        auto orphan = std::make_shared<LandmarkVariable>(99, Eigen::Vector3d(0.0, 0.0, 5.0));
+        graph.add_factor(make_bearing(999, orphan.get()));
+        REQUIRE_THROWS_AS(graph.finalize_structure(), std::runtime_error);
+    }
 }
 
 

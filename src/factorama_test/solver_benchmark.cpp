@@ -480,7 +480,7 @@ namespace
         OptimizerSettings settings;
         settings.method = method;
         settings.max_num_iterations = kBenchmarkIterations;
-        settings.force_max_iterations = true;
+        settings.force_all_iterations = true;
         settings.step_tolerance = 0.0;
         settings.residual_tolerance = 0.0;
         settings.learning_rate = 1.0;

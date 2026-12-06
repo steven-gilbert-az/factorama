@@ -239,7 +239,7 @@ namespace factorama
                 break;
             }
 
-            if (!settings_.force_max_iterations) {
+            if (!settings_.force_all_iterations) {
                 // Check convergence based on step norm
                 if (current_stats_.delta_norm < settings_.step_tolerance) {
                     if (settings_.verbose) {
@@ -491,9 +491,9 @@ namespace factorama
 
         // If no step was accepted, we're done (convergence or failure)
         if (!step_accepted) {
-            if (settings_.force_max_iterations) {
-                // Benchmark mode: count this iteration and keep going. Reset the damping so the
-                // next iteration attempts a fresh step instead of failing at the maximum lambda.
+            if (settings_.force_all_iterations) {
+                // Keep running through max_num_iterations: reset damping so the next
+                // iteration can attempt a fresh step instead of staying pinned at max_lambda.
                 current_stats_.valid = true;
                 current_stats_.status = OptimizerStatus::RUNNING;
                 current_stats_.damping_parameter = settings_.initial_lambda;

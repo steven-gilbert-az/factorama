@@ -46,8 +46,6 @@ namespace factorama
 
         Eigen::VectorXd vectorD() const { return solver_.vectorD(); }
 
-        bool pattern_analyzed() const { return pattern_analyzed_; }
-        int analyzed_revision() const { return analyzed_revision_; }
         int pattern_analysis_count() const { return pattern_analysis_count_; }
 
     private:

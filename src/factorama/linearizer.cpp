@@ -55,6 +55,8 @@ namespace factorama
             plan.residual_dim = placement.residual_dim;
             plan.variables = factor->variables();
 
+            // TODO: GraphLayout::build() also walks factor->variables() to build FactorPlacement;
+            // consider unifying if the two walks ever need to share more state.
             std::vector<int> used_variable_ids;
             for (const auto &variable : plan.variables) {
                 if (variable == nullptr) {
