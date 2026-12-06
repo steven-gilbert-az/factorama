@@ -2665,7 +2665,8 @@ TEST_CASE("Pose2DBetweenFactor with local_frame=true: analytical Jacobian matche
         // R(90deg)^T * [1, 0] = [0, -1]
         Eigen::Matrix2d R_a = pose_a->dcm_2d();
         Eigen::Vector2d diff_W = pose_b->pos_2d() - pose_a->pos_2d();
-        Eigen::Vector2d diff_A = R_a * diff_W;
+        Eigen::Vector2d diff_A = R_a.transpose() * diff_W;
+        REQUIRE(is_approx_equal(diff_A, Eigen::Vector2d(0.0, -1.0), precision_tol));
         Eigen::Vector3d measured_between(diff_A(0), diff_A(1), 0.0);
         auto measured_var = std::make_shared<GenericVariable>(2, measured_between);
 
@@ -2710,7 +2711,7 @@ TEST_CASE("Pose2DBetweenFactor with local_frame=true: analytical Jacobian matche
         // Compute expected measurement in pose_a's local frame
         Eigen::Matrix2d R_a = pose_a->dcm_2d();
         Eigen::Vector2d diff_W = pose_b->pos_2d() - pose_a->pos_2d();
-        Eigen::Vector2d diff_A = R_a * diff_W;
+        Eigen::Vector2d diff_A = R_a.transpose() * diff_W;
         double theta_diff = pose_b->theta() - pose_a->theta();
         Eigen::Vector3d measured_between(diff_A(0), diff_A(1), theta_diff);
         auto measured_var = std::make_shared<GenericVariable>(2, measured_between);
@@ -2760,7 +2761,7 @@ TEST_CASE("Pose2DBetweenFactor with local_frame=true: analytical Jacobian matche
         // Compute true relative offset in pose_a's frame
         Eigen::Matrix2d R_a = pose_a->dcm_2d();
         Eigen::Vector2d diff_W = pose_b->pos_2d() - pose_a->pos_2d();
-        Eigen::Vector2d diff_A = R_a * diff_W;
+        Eigen::Vector2d diff_A = R_a.transpose() * diff_W;
         double theta_diff = pose_b->theta() - pose_a->theta();
         Eigen::Vector3d measured_between(diff_A(0), diff_A(1), theta_diff);
         auto measured_var = std::make_shared<GenericVariable>(2, measured_between);
@@ -2807,7 +2808,7 @@ TEST_CASE("Pose2DBetweenFactor with local_frame=true: analytical Jacobian matche
         // Compute measurement in pose_a's frame
         Eigen::Matrix2d R_a = pose_a->dcm_2d();
         Eigen::Vector2d diff_W = pose_b->pos_2d() - pose_a->pos_2d();
-        Eigen::Vector2d diff_A = R_a * diff_W;
+        Eigen::Vector2d diff_A = R_a.transpose() * diff_W;
         double theta_diff = pose_b->theta() - pose_a->theta();
         Eigen::Vector3d measured_between(diff_A(0), diff_A(1), theta_diff);
         auto measured_var = std::make_shared<GenericVariable>(2, measured_between);

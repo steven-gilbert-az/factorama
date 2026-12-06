@@ -42,7 +42,8 @@ namespace factorama
 
         if (local_frame_) {
             // Measurement in pose_a's local frame: transform world difference to pose_a's frame
-            Eigen::Matrix2d dcm_AW = pose_a_->dcm_2d();
+            // dcm_2d() is R_WA (local-to-world), so R_AW = dcm_2d().transpose()
+            Eigen::Matrix2d dcm_AW = pose_a_->dcm_2d().transpose();
             Eigen::Vector2d relative_pos_A = dcm_AW * relative_pos_W;
             pos_error = relative_pos_A - measured_pos;
         } else {
@@ -65,8 +66,9 @@ namespace factorama
 
         if (local_frame_) {
             // Local frame: residual_pos = dcm_AW * (pos_b - pos_a) - measured_pos
+            // where dcm_AW = dcm_2d().transpose() = R(theta_a)^T
             Eigen::Vector2d relative_pos_W = pose_b_->pos_2d() - pose_a_->pos_2d();
-            Eigen::Matrix2d dcm_AW = pose_a_->dcm_2d();
+            Eigen::Matrix2d dcm_AW = pose_a_->dcm_2d().transpose();
 
             // Jacobian w.r.t. pose_a
             if (pose_a_->is_constant()) {
@@ -80,12 +82,11 @@ namespace factorama
                 // Position part: d(dcm_AW * relative_pos_W)/d(pos_a) = -dcm_AW
                 jacobians[0].block<2, 2>(0, 0) = -position_weight_ * dcm_AW;
 
-                // Rotation part: d(dcm_AW * relative_pos_W)/d(theta_a)
-                // For 2D: dR/dtheta = J_perp * R where J_perp = [[0, -1], [1, 0]]
-                // So d(R * v)/d(theta) = J_perp * R * v
+                // Rotation part: d(R(theta)^T * v)/d(theta) = -J_perp * R(theta)^T * v
+                // where J_perp = [[0, -1], [1, 0]]
                 Eigen::Matrix2d J_perp;
                 J_perp << 0, -1, 1, 0;
-                Eigen::Vector2d dres_dtheta = J_perp * dcm_AW * relative_pos_W;
+                Eigen::Vector2d dres_dtheta = -J_perp * dcm_AW * relative_pos_W;
                 jacobians[0].block<2, 1>(0, 2) = position_weight_ * dres_dtheta;
 
                 // Angle part: d(res_angle)/d(theta_a) = -angle_weight

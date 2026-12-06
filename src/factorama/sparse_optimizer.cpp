@@ -27,6 +27,9 @@ namespace factorama
 
         HessianCondition assess_hessian_condition(const Eigen::VectorXd& diagonal)
         {
+            if (diagonal.size() == 0) {
+                return {0.0, 0.0};
+            }
             const Eigen::VectorXd abs_diagonal = diagonal.cwiseAbs();
             return {abs_diagonal.minCoeff(), abs_diagonal.maxCoeff()};
         }
@@ -133,8 +136,10 @@ namespace factorama
             std::cout << "  Final residual norm:   " << current_stats_.residual_norm << "\n";
             std::cout << "  Step norm (||dx||):    " << current_stats_.delta_norm << "\n";
             std::cout << "  chi²:                  " << current_stats_.chi2 << "\n";
+            const double total_entries = static_cast<double>(J.rows()) * static_cast<double>(J.cols());
+            const double density = (total_entries > 0.0) ? (100.0 * J.nonZeros() / total_entries) : 0.0;
             std::cout << "  J: " << J.rows() << " x " << J.cols() << " | nnz = " << J.nonZeros()
-                      << " | density = " << 100.0 * J.nonZeros() / double(J.rows() * J.cols()) << " %\n";
+                      << " | density = " << density << " %\n";
             std::cout << "  Total time:            " << micros(t_end - t_start) << " us\n";
         }
 
@@ -187,6 +192,13 @@ namespace factorama
         current_stats_.chi2 = 2.0 * graph_->robust_cost();
 
         initial_stats_ = current_stats_;
+
+        // Nothing to optimize if every variable is constant
+        if (graph_->num_values() == 0) {
+            current_stats_.status = OptimizerStatus::SUCCESS;
+            optimization_complete_ = true;
+            return;
+        }
 
         if (settings_.verbose) {
             std::cout << "\n=== SparseOptimizer Starting ===\n";
@@ -546,8 +558,10 @@ namespace factorama
             std::cout << "  Damping (λ):           " << current_stats_.damping_parameter << "\n";
             std::cout << "  LM attempts:           " << lm_attempts + 1 << "\n";
             std::cout << "  Step accepted:         " << (step_accepted ? "YES" : "NO") << "\n";
+            const double total_entries = static_cast<double>(J.rows()) * static_cast<double>(J.cols());
+            const double density = (total_entries > 0.0) ? (100.0 * J.nonZeros() / total_entries) : 0.0;
             std::cout << "  J: " << J.rows() << " x " << J.cols() << " | nnz = " << J.nonZeros()
-                      << " | density = " << 100.0 * J.nonZeros() / double(J.rows() * J.cols()) << " %\n";
+                      << " | density = " << density << " %\n";
             std::cout << "  Total time:            " << micros(t_end - t_start) << " us\n";
         }
 

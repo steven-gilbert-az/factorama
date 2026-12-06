@@ -733,12 +733,12 @@ def test_2d_between_factor_with_local_frame():
         # World frame difference
         delta_world = pose_b_gt[:2] - pose_a_gt[:2]
 
-        # Rotate to pose_a's local frame using same convention as dcm_2d()
+        # Rotate to pose_a's local frame: R_AW = dcm_2d().T = [[c, s], [-s, c]]
         theta_a = pose_a_gt[2]
         c = np.cos(theta_a)
         s = np.sin(theta_a)
-        R = np.array([[c, -s], [s, c]])  # World-to-local rotation (same as dcm_2d())
-        delta_local = R @ delta_world
+        R_AW = np.array([[c, s], [-s, c]])
+        delta_local = R_AW @ delta_world
 
         # Angle difference
         dtheta = pose_b_gt[2] - pose_a_gt[2]

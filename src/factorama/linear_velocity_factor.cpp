@@ -11,7 +11,7 @@ namespace factorama
         , dt_(dt)
         , weight_(1.0 / sigma)
         , initial_index_(initial_index)
-        , size_(velocity_variable->size())
+        , size_(velocity_variable ? velocity_variable->size() : 0)
     {
         id_ = id;
         assert(var_1 != nullptr && "var_1 cannot be nullptr");
@@ -19,8 +19,8 @@ namespace factorama
         assert(velocity_variable != nullptr && "velocity_variable cannot be nullptr");
         assert(var_1->size() == var_2->size() && "LinearVelocityFactor: variable size mismatch");
 
-        assert(var_1_->size() >= velocity_variable->size() &&
-               "LinearVelocityFactor: velocity size must be <= the variable sizes");
+        assert(initial_index_ >= 0 && initial_index_ + velocity_variable->size() <= var_1_->size() &&
+               "LinearVelocityFactor: [initial_index, initial_index + velocity size) out of variable bounds");
 
         assert(sigma > 0.0 && "LinearVelocityFactor: sigma must be greater than zero");
     }

@@ -83,13 +83,17 @@ namespace factorama
         // (unit vector)
         Eigen::Vector3d pos_C = dcm_CW * (pos_W - pos_W_cam);
         double pos_C_norm = pos_C.norm();
-        Eigen::Vector3d bearing_C = pos_C / pos_C_norm;
 
-        // Compute along-ray depth
-        double depth = bearing_C_observed_.dot(bearing_C);
+        // Guard zero distance before normalizing (otherwise pos_C / 0 produces NaN and skips the depth check)
+        Eigen::Vector3d bearing_C = Eigen::Vector3d::Zero();
+        double depth = 0.0;
+        if (pos_C_norm >= 1e-12) {
+            bearing_C = pos_C / pos_C_norm;
+            depth = bearing_C_observed_.dot(bearing_C);
+        }
 
-        // Handle edge case: if depth too small, zero out Jacobians to avoid reversing
-        if (depth <= reverse_depth_tolerance_) {
+        // Handle edge case: if landmark is at camera or depth too small, zero out Jacobians
+        if (pos_C_norm < 1e-12 || depth <= reverse_depth_tolerance_) {
             if (pose_->is_constant()) {
                 jacobians[0] = Eigen::MatrixXd();
             } else {

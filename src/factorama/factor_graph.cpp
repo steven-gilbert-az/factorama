@@ -151,6 +151,14 @@ namespace factorama
 
     void FactorGraph::set_variable_values_from_vector(const Eigen::VectorXd& x)
     {
+        if (!structure_finalized_) {
+            throw std::runtime_error("set_variable_values_from_vector: must call finalize_structure() first");
+        }
+        if (x.size() != layout_.num_values()) {
+            throw std::runtime_error("set_variable_values_from_vector: vector size (" + std::to_string(x.size()) +
+                                     ") does not match expected size (" + std::to_string(layout_.num_values()) + ")");
+        }
+
         int offset = 0;
         for (const auto& var : variables_vector_) {
             if (!var->is_constant()) {

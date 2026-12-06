@@ -51,8 +51,8 @@ namespace factorama
         double theta() const { return pose_2d_(2); }
 
         /**
-         * @brief Get 2D rotation matrix
-         * @return 2x2 rotation matrix
+         * @brief Get 2D rotation matrix R_WC (transforms vectors from pose-local frame to world frame)
+         * @return 2x2 rotation matrix [[cos(theta), -sin(theta)], [sin(theta), cos(theta)]]
          */
         Eigen::Matrix2d dcm_2d() const;
 

@@ -66,16 +66,7 @@ namespace factorama
 
     void PoseVariable::recompute_dcm_CW()
     {
-        Eigen::Vector3d rot_CW_tmp = rot_CW(); // [rx, ry, rz]
-        double angle = rot_CW_tmp.norm();
-
-        if (angle < 1e-8) {
-            dcm_CW_ = Eigen::Matrix3d::Identity();
-            return;
-        }
-
-        Eigen::Vector3d axis = rot_CW_tmp / angle;
-        dcm_CW_ = Eigen::AngleAxisd(angle, axis).toRotationMatrix();
+        dcm_CW_ = ExpMapSO3(rot_CW());
     }
 
     void PoseVariable::set_pose_vector(Eigen::Matrix<double, 6, 1> pose)
