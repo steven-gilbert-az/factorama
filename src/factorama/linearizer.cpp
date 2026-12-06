@@ -214,6 +214,8 @@ namespace factorama
             const ResidualKernel *kernel = plan.factor->kernel().get();
             double row_scale = 1.0;
             if (kernel != nullptr) {
+                // TODO: Reuses factor->compute_residual() to stay independent of compute_residual() call order;
+                // consider caching per-factor IRLS weights from the most recent residual pass if profiling shows it matters.
                 kernel_residual_scratch_.resize(plan.residual_dim);
                 plan.factor->compute_residual(kernel_residual_scratch_);
                 row_scale = std::sqrt(kernel->weight(kernel_residual_scratch_.squaredNorm()));
