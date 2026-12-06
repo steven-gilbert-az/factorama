@@ -73,13 +73,6 @@ namespace factorama
         double range_weight_;
         double bearing_weight_;
         int size_ = 2;
-
-        /**
-         * @brief Wrap angle difference to [-π, π]
-         * @param angle Input angle in radians
-         * @return Wrapped angle in [-π, π]
-         */
-        static double wrap_angle(double angle);
     };
 
 } // namespace factorama

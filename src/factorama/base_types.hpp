@@ -1,6 +1,8 @@
 #pragma once
 #include <Eigen/Dense>
+#include <cstddef>
 #include <memory>
+#include <utility>
 #include <vector>
 #include <iostream>
 #include "kernels.hpp"
@@ -163,12 +165,12 @@ namespace factorama
         /// @return String description of this variable
         virtual std::string name() const { return VariableType::variable_names[int(type())] + std::to_string(id()); }
 
-        /// Print variable information to stdout
-        virtual void print() const
+        /// Print variable information to the given stream
+        virtual void print(std::ostream& os) const
         {
-            std::cout << name() << std::endl;
-            std::cout << "Value: " << value().transpose() << std::endl;
-        };
+            os << name() << '\n';
+            os << "Value: " << value().transpose() << '\n';
+        }
 
         /// Check if this variable is held constant during optimization
         /// @return True if variable should not be optimized
@@ -192,7 +194,17 @@ namespace factorama
     public:
         virtual ~Factor() = default;
 
-        void SetKernel(ResidualKernel *kernel) { kernel_ = kernel; }
+        void set_kernel(std::shared_ptr<ResidualKernel> kernel) { kernel_ = std::move(kernel); }
+        const std::shared_ptr<ResidualKernel> &kernel() const { return kernel_; }
+
+        /// IRLS weight rho'(s) for this factor's residual block.
+        double weight(double squared_norm) const { return kernel_ ? kernel_->weight(squared_norm) : 1.0; }
+
+        /// Robust cost contribution 0.5*rho(s); the quadratic cost when no kernel is set.
+        double cost(double squared_norm) const
+        {
+            return 0.5 * (kernel_ ? kernel_->cost(squared_norm) : squared_norm);
+        }
 
         /**
          * @brief Get the dimension of this factor's residual vector
@@ -228,6 +240,16 @@ namespace factorama
     protected:
         int id_;
 
-        ResidualKernel *kernel_ = nullptr; // Nullptr - no kernel
+        std::shared_ptr<ResidualKernel> kernel_; // Nullptr - no kernel
+
     };
+
+    /// Make sure the Jacobian scratch vector has one entry per variable.
+    /// Existing matrices are kept so repeated calls reuse their storage.
+    inline void ensure_jacobian_count(std::vector<Eigen::MatrixXd>& jacobians, std::size_t count)
+    {
+        if (jacobians.size() != count) {
+            jacobians.resize(count);
+        }
+    }
 } // namespace factorama

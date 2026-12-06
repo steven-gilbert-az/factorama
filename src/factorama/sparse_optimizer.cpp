@@ -6,6 +6,29 @@
 
 namespace factorama
 {
+    namespace
+    {
+        constexpr double MIN_HESSIAN_DIAGONAL = 1e-14;
+        constexpr double MAX_CONDITION_ESTIMATE = 1e12;
+
+        /// Conditioning of the normal equations, estimated from the LDLT diagonal
+        struct HessianCondition
+        {
+            double min_diag = 0.0;
+            double max_diag = 0.0;
+
+            bool is_singular() const { return min_diag < MIN_HESSIAN_DIAGONAL; }
+            double condition_estimate() const { return max_diag / min_diag; }
+            bool is_ill_conditioned() const { return condition_estimate() > MAX_CONDITION_ESTIMATE; }
+            bool is_usable() const { return !is_singular() && !is_ill_conditioned(); }
+        };
+
+        HessianCondition assess_hessian_condition(const Eigen::VectorXd& diagonal)
+        {
+            const Eigen::VectorXd abs_diagonal = diagonal.cwiseAbs();
+            return {abs_diagonal.minCoeff(), abs_diagonal.maxCoeff()};
+        }
+    } // namespace
 
     void SparseOptimizer::single_step_gauss_newton()
     {
@@ -16,10 +39,14 @@ namespace factorama
         const auto t_start = std::chrono::steady_clock::now();
 
 
-        // Step 1: Compute residual and Jacobian
-        residual_stopwatch_.start();
-        graph_->compute_full_residual_vector(residual1_);
-        residual_stopwatch_.stop();
+        // Step 1: Compute residual and Jacobian. The residual for the current variable values is
+        // usually already available from the end of the previous step.
+        if (!residual1_valid_) {
+            residual_stopwatch_.start();
+            graph_->compute_full_residual_vector(residual1_);
+            residual_stopwatch_.stop();
+            residual1_valid_ = true;
+        }
         jacobian_stopwatch_.start();
         const Eigen::SparseMatrix<double>& J = graph_->compute_sparse_jacobian_matrix();
         jacobian_stopwatch_.stop();
@@ -33,10 +60,9 @@ namespace factorama
 
 
         // Step 3: Solve H dx = b using sparse LDLT
-        // solve_stopwatch_.start();
         solve_stopwatch_.start();
-        sparse_solver_.compute(H_);
-        if (sparse_solver_.info() != Eigen::Success) {
+        solver_cache_.update(H_, graph_->structure_revision());
+        if (solver_cache_.info() != Eigen::Success) {
             current_stats_.valid = false;
             current_stats_.status = OptimizerStatus::FAILED;
             if (settings_.verbose) {
@@ -46,35 +72,31 @@ namespace factorama
         }
 
         // Check for singular/ill-conditioned matrix via diagonal elements
-
-        D_ = sparse_solver_.vectorD().cwiseAbs();
+        const HessianCondition condition = assess_hessian_condition(solver_cache_.vectorD());
         solve_stopwatch_.stop();
-        double min_diag = D_.minCoeff();
-        double max_diag = D_.maxCoeff();
 
-        if (min_diag < 1e-14) {
+        if (condition.is_singular()) {
             current_stats_.valid = false;
             current_stats_.status = OptimizerStatus::SINGULAR_HESSIAN;
             if (settings_.verbose) {
-                std::cerr << "[SparseOptimizer] Hessian is singular (min diagonal = " << min_diag << ")\n";
+                std::cerr << "[SparseOptimizer] Hessian is singular (min diagonal = " << condition.min_diag << ")\n";
             }
             return;
         }
 
         // Check condition number estimate: max/min diagonal ratio
-        double cond_estimate = max_diag / min_diag;
-        if (cond_estimate > 1e12) {
+        if (condition.is_ill_conditioned()) {
             current_stats_.valid = false;
             current_stats_.status = OptimizerStatus::ILL_CONDITIONED;
             if (settings_.verbose) {
-                std::cerr << "[SparseOptimizer] Hessian is ill-conditioned (condition estimate = " << cond_estimate
-                          << ")\n";
+                std::cerr << "[SparseOptimizer] Hessian is ill-conditioned (condition estimate = "
+                          << condition.condition_estimate() << ")\n";
             }
             return;
         }
 
-        Eigen::VectorXd dx = sparse_solver_.solve(b_);
-        if (sparse_solver_.info() != Eigen::Success) {
+        Eigen::VectorXd dx = solver_cache_.solve(b_);
+        if (solver_cache_.info() != Eigen::Success) {
             current_stats_.valid = false;
             current_stats_.status = OptimizerStatus::FAILED;
             if (settings_.verbose) {
@@ -85,30 +107,15 @@ namespace factorama
 
         dx *= settings_.learning_rate;
 
-        // Step 4: Apply increment (todo - push this into the factor graph)
+        // Step 4: Apply increment
         update_vars_stopwatch_.start();
-        const auto& variables = graph_->get_all_variables();
-        for (const auto& var : variables) {
-            if (var->is_constant()) {
-                continue;
-            }
-
-            bool valid = false;
-            VariablePlacement placement = graph_->variable_placement(var->id(), valid);
-            if (!valid) {
-                std::cerr << "[SparseGN] Skipping variable id=" << var->id() << " (no placement found)\n";
-                continue;
-            }
-
-            const Eigen::VectorXd local_dx = dx.segment(placement.index, placement.dim);
-            var->apply_increment(local_dx);
-        }
+        graph_->apply_increment(dx);
         update_vars_stopwatch_.stop();
 
         // Step 5: Compute updated residual and update statistics
         graph_->compute_full_residual_vector(residual2_);
         current_stats_.delta_norm = dx.norm();
-        current_stats_.chi2 = residual2_.squaredNorm();
+        current_stats_.chi2 = 2.0 * graph_->robust_cost();
         current_stats_.residual_norm = residual2_.norm();
         current_stats_.current_iteration++;
 
@@ -120,7 +127,7 @@ namespace factorama
             };
 
             std::cout << "\n[SparseGN] Iteration " << current_stats_.current_iteration << " Summary:\n";
-            std::cout << "  Initial residual norm: " << residual2_.norm() << "\n";
+            std::cout << "  Initial residual norm: " << residual1_.norm() << "\n";
             std::cout << "  Final residual norm:   " << current_stats_.residual_norm << "\n";
             std::cout << "  Step norm (||dx||):    " << current_stats_.delta_norm << "\n";
             std::cout << "  chi²:                  " << current_stats_.chi2 << "\n";
@@ -128,13 +135,23 @@ namespace factorama
                       << " | density = " << 100.0 * J.nonZeros() / double(J.rows() * J.cols()) << " %\n";
             std::cout << "  Total time:            " << micros(t_end - t_start) << " us\n";
         }
+
+        // residual2_ belongs to the new state, so use it as the next step's starting residual
+        residual1_.swap(residual2_);
     }
 
     void SparseOptimizer::setup(std::shared_ptr<FactorGraph> graph_ptr, const OptimizerSettings& settings)
     {
         settings_ = settings;
+
+        // A different graph needs a fresh pattern analysis
+        if (graph_.get() != graph_ptr.get()) {
+            solver_cache_.invalidate();
+        }
+
         graph_ = graph_ptr;
         optimization_complete_ = false;
+        residual1_valid_ = false;
         cached_hessian_valid_for_covariance_est_ = false;
     }
 
@@ -144,9 +161,10 @@ namespace factorama
             throw std::runtime_error("[SparseOptimizer] No factor graph set.");
         }
 
-        // Ensure the graph structure is finalized
-        // Note: We assume finalize_structure() was called externally
-        // graph_->finalize_structure(); // Uncomment if needed
+        // Ensure the graph structure is finalized before we build the normal equations
+        if (!graph_->is_structure_finalized()) {
+            graph_->finalize_structure();
+        }
 
         // Initialize stats
         current_stats_ = OptimizerStats{};
@@ -155,15 +173,16 @@ namespace factorama
         current_stats_.current_iteration = 0;
 
         residual_stopwatch_.reset();
-        residual_stopwatch_.reset();
+        jacobian_stopwatch_.reset();
         hessian_stopwatch_.reset();
         solve_stopwatch_.reset();
         update_vars_stopwatch_.reset();
 
-        // Store initial residual for convergence checking
-        const Eigen::VectorXd initial_residual = graph_->compute_full_residual_vector();
-        current_stats_.residual_norm = initial_residual.norm();
-        current_stats_.chi2 = initial_residual.squaredNorm();
+        // Store the initial residual for convergence checking. The first step reuses it.
+        graph_->compute_full_residual_vector(residual1_);
+        residual1_valid_ = true;
+        current_stats_.residual_norm = residual1_.norm();
+        current_stats_.chi2 = 2.0 * graph_->robust_cost();
 
         initial_stats_ = current_stats_;
 
@@ -218,50 +237,53 @@ namespace factorama
                 break;
             }
 
-            // Check convergence based on step norm
-            if (current_stats_.delta_norm < settings_.step_tolerance) {
-                if (settings_.verbose) {
-                    std::cout << "[SparseOptimizer] Converged: Step norm (" << current_stats_.delta_norm
-                              << ") below tolerance (" << settings_.step_tolerance << ")\n";
-                }
-                current_stats_.status = OptimizerStatus::SUCCESS;
-                break;
-            }
-
-            // Check convergence based on residual improvement
-            double residual_improvement = prev_stats.residual_norm - current_stats_.residual_norm;
-
-            if (residual_improvement < 0.0) {
-                // TODO: revert the update if the residual went up
-                if (settings_.verbose) {
-                    std::cout << "[SparseOptimizer] Aborted: residual went up - residual improvement: "
-                              << residual_improvement << std::endl;
-                }
-                // Check if we've diverged beyond the initial state
-                if (current_stats_.residual_norm >= initial_stats_.residual_norm) {
-                    current_stats_.status = OptimizerStatus::DIVERGED;
-                } else {
+            if (!settings_.force_max_iterations) {
+                // Check convergence based on step norm
+                if (current_stats_.delta_norm < settings_.step_tolerance) {
+                    if (settings_.verbose) {
+                        std::cout << "[SparseOptimizer] Converged: Step norm (" << current_stats_.delta_norm
+                                  << ") below tolerance (" << settings_.step_tolerance << ")\n";
+                    }
                     current_stats_.status = OptimizerStatus::SUCCESS;
+                    break;
                 }
-                break;
-            } else if (residual_improvement < settings_.residual_tolerance) {
-                if (settings_.verbose) {
-                    std::cout << "[SparseOptimizer] Converged: Residual improvement (" << residual_improvement
-                              << ") below tolerance (" << settings_.residual_tolerance << ")\n";
-                }
-                current_stats_.status = OptimizerStatus::SUCCESS;
-                break;
-            }
 
-            // Check for divergence
-            if (current_stats_.residual_norm > 10.0 * initial_stats_.residual_norm) {
-                if (settings_.verbose) {
-                    std::cout << "[SparseOptimizer] Diverged: Residual norm too large (" << current_stats_.residual_norm
-                              << " > 10 * " << initial_stats_.residual_norm << ")\n";
+                // Check convergence based on residual improvement
+                double residual_improvement = prev_stats.residual_norm - current_stats_.residual_norm;
+
+                if (residual_improvement < 0.0) {
+                    // TODO: revert the update if the residual went up
+                    if (settings_.verbose) {
+                        std::cout << "[SparseOptimizer] Aborted: residual went up - residual improvement: "
+                                  << residual_improvement << std::endl;
+                    }
+                    // Check if we've diverged beyond the initial state
+                    if (current_stats_.residual_norm >= initial_stats_.residual_norm) {
+                        current_stats_.status = OptimizerStatus::DIVERGED;
+                    } else {
+                        current_stats_.status = OptimizerStatus::SUCCESS;
+                    }
+                    break;
+                } else if (residual_improvement < settings_.residual_tolerance) {
+                    if (settings_.verbose) {
+                        std::cout << "[SparseOptimizer] Converged: Residual improvement (" << residual_improvement
+                                  << ") below tolerance (" << settings_.residual_tolerance << ")\n";
+                    }
+                    current_stats_.status = OptimizerStatus::SUCCESS;
+                    break;
                 }
-                current_stats_.valid = false;
-                current_stats_.status = OptimizerStatus::DIVERGED;
-                break;
+
+                // Check for divergence
+                if (current_stats_.residual_norm > 10.0 * initial_stats_.residual_norm) {
+                    if (settings_.verbose) {
+                        std::cout << "[SparseOptimizer] Diverged: Residual norm too large ("
+                                  << current_stats_.residual_norm << " > 10 * " << initial_stats_.residual_norm
+                                  << ")\n";
+                    }
+                    current_stats_.valid = false;
+                    current_stats_.status = OptimizerStatus::DIVERGED;
+                    break;
+                }
             }
         }
 
@@ -315,22 +337,40 @@ namespace factorama
 
         const auto t_start = std::chrono::steady_clock::now();
 
-        // Step 1: Compute residual and Jacobian
-        residual_stopwatch_.start();
-        graph_->compute_full_residual_vector(residual1_);
-        residual_stopwatch_.stop();
+        // Step 1: Compute residual and Jacobian. The residual is usually already current.
+        if (!residual1_valid_) {
+            residual_stopwatch_.start();
+            graph_->compute_full_residual_vector(residual1_);
+            residual_stopwatch_.stop();
+            residual1_valid_ = true;
+        }
 
         jacobian_stopwatch_.start();
         const Eigen::SparseMatrix<double>& J = graph_->compute_sparse_jacobian_matrix();
         jacobian_stopwatch_.stop();
 
-        double current_cost = 0.5 * residual1_.squaredNorm();
+        double current_cost = graph_->robust_cost();
 
         // Initialize damping parameter if this is the first iteration
         if (current_stats_.current_iteration == 0) {
             current_stats_.damping_parameter = settings_.initial_lambda;
         }
 
+        // The normal equations only change when the variables change, not when the damping
+        // changes, so build them once and adjust only the diagonal for each retry.
+        hessian_stopwatch_.start();
+        H_ = J.transpose() * J;
+        b_.noalias() = J.transpose() * residual1_;
+        b_ *= -1.0;
+        hessian_stopwatch_.stop();
+
+        const auto& variables = graph_->get_all_variables();
+        original_values_.resize(variables.size());
+        for (size_t i = 0; i < variables.size(); ++i) {
+            original_values_[i] = variables[i]->value();
+        }
+
+        double applied_lambda = 0.0;
         bool step_accepted = false;
         Eigen::VectorXd dx;
         double new_cost = current_cost;
@@ -339,22 +379,19 @@ namespace factorama
 
         // Levenberg-Marquardt loop: try different damping values until we get improvement
         while (!step_accepted && lm_attempts < max_lm_attempts) {
-            // Step 2: Form damped normal equations: (J^T J + λI) dx = -J^T r
-            hessian_stopwatch_.start();
-            Eigen::SparseMatrix<double> H = J.transpose() * J;
-
-            // Add damping: H = J^T J + λI
-            for (int i = 0; i < H.outerSize(); ++i) {
-                H.coeffRef(i, i) += current_stats_.damping_parameter;
+            // Step 2: Update the damping: H = J^T J + λI
+            const double lambda_delta = current_stats_.damping_parameter - applied_lambda;
+            if (lambda_delta != 0.0) {
+                for (int i = 0; i < H_.outerSize(); ++i) {
+                    H_.coeffRef(i, i) += lambda_delta;
+                }
+                applied_lambda = current_stats_.damping_parameter;
             }
-
-            Eigen::VectorXd b = -J.transpose() * residual1_;
-            hessian_stopwatch_.stop();
 
             // Step 3: Solve damped system
             solve_stopwatch_.start();
-            sparse_solver_.compute(H);
-            if (sparse_solver_.info() != Eigen::Success) {
+            solver_cache_.update(H_, graph_->structure_revision());
+            if (solver_cache_.info() != Eigen::Success) {
                 // If factorization fails, increase damping and try again
                 current_stats_.damping_parameter *= settings_.lambda_up_factor;
                 lm_attempts++;
@@ -366,24 +403,23 @@ namespace factorama
             }
 
             // Check for singular/ill-conditioned matrix via diagonal elements
-            Eigen::VectorXd D = sparse_solver_.vectorD().cwiseAbs();
-            double min_diag = D.minCoeff();
-            double max_diag = D.maxCoeff();
+            const HessianCondition condition = assess_hessian_condition(solver_cache_.vectorD());
 
-            if (min_diag < 1e-14 || (max_diag / min_diag) > 1e12) {
+            if (!condition.is_usable()) {
                 // Hessian is ill-conditioned, increase damping and try again
                 current_stats_.damping_parameter *= settings_.lambda_up_factor;
                 lm_attempts++;
                 if (settings_.verbose) {
-                    std::cout << "[LM] Hessian is " << (min_diag < 1e-14 ? "singular" : "ill-conditioned")
-                              << " (min diag=" << min_diag << ", cond est=" << (max_diag / min_diag)
+                    std::cout << "[LM] Hessian is " << (condition.is_singular() ? "singular" : "ill-conditioned")
+                              << " (min diag=" << condition.min_diag
+                              << ", cond est=" << condition.condition_estimate()
                               << "), increasing lambda to " << current_stats_.damping_parameter << "\n";
                 }
                 continue;
             }
 
-            dx = sparse_solver_.solve(b);
-            if (sparse_solver_.info() != Eigen::Success) {
+            dx = solver_cache_.solve(b_);
+            if (solver_cache_.info() != Eigen::Success) {
                 current_stats_.damping_parameter *= settings_.lambda_up_factor;
                 lm_attempts++;
                 if (settings_.verbose) {
@@ -397,37 +433,14 @@ namespace factorama
 
             // Step 4: Apply increment to variables (temporarily)
             update_vars_stopwatch_.start();
-            std::vector<Eigen::VectorXd> original_values;
-            const auto& variables = graph_->get_all_variables();
-
-            // Store original values for potential rollback
-            for (const auto& var : variables) {
-                original_values.push_back(var->value());
-            }
-
-            // Apply increments
-            for (const auto& var : variables) {
-                if (var->is_constant()) {
-                    continue;
-                }
-
-                bool valid = false;
-                VariablePlacement placement = graph_->variable_placement(var->id(), valid);
-                if (!valid) {
-                    std::cerr << "[LM] Skipping variable id=" << var->id() << " (no placement found)\n";
-                    continue;
-                }
-
-                const Eigen::VectorXd local_dx = dx.segment(placement.index, placement.dim);
-                var->apply_increment(local_dx);
-            }
+            graph_->apply_increment(dx);
             update_vars_stopwatch_.stop();
 
             // Step 5: Evaluate new cost
             residual_stopwatch_.start();
             graph_->compute_full_residual_vector(residual2_);
             residual_stopwatch_.stop();
-            new_cost = 0.5 * residual2_.squaredNorm();
+            new_cost = graph_->robust_cost();
 
             // Step 6: Check if step should be accepted
             if (new_cost < current_cost) {
@@ -441,11 +454,12 @@ namespace factorama
                               << ", decreasing lambda to " << current_stats_.damping_parameter << "\n";
                 }
             } else {
-                update_vars_stopwatch_.start();
                 // Reject step: restore original values and increase damping
+                update_vars_stopwatch_.start();
                 for (size_t i = 0; i < variables.size(); ++i) {
-                    variables[i]->set_value_from_vector(original_values[i]);
+                    variables[i]->set_value_from_vector(original_values_[i]);
                 }
+                update_vars_stopwatch_.stop();
 
                 current_stats_.damping_parameter *= settings_.lambda_up_factor;
                 current_stats_.damping_parameter = std::min(current_stats_.damping_parameter, settings_.max_lambda);
@@ -464,24 +478,30 @@ namespace factorama
                     }
                     break;
                 }
-                update_vars_stopwatch_.stop();
             }
         }
 
         // If no step was accepted, we're done (convergence or failure)
         if (!step_accepted) {
-
-            double initial_cost = initial_stats_.chi2 * 0.5;
-            if (current_cost < initial_cost) {
-                // cost has gone down since the beginning, so we will call this a win
+            if (settings_.force_max_iterations) {
+                // Benchmark mode: count this iteration and keep going. Reset the damping so the
+                // next iteration attempts a fresh step instead of failing at the maximum lambda.
                 current_stats_.valid = true;
-                current_stats_.status = OptimizerStatus::SUCCESS;
-
+                current_stats_.status = OptimizerStatus::RUNNING;
+                current_stats_.damping_parameter = settings_.initial_lambda;
             } else {
-                current_stats_.valid = false;
-                current_stats_.status = (current_stats_.damping_parameter >= settings_.max_lambda)
-                                            ? OptimizerStatus::ILL_CONDITIONED
-                                            : OptimizerStatus::FAILED;
+                double initial_cost = initial_stats_.chi2 * 0.5;
+                if (current_cost < initial_cost) {
+                    // cost has gone down since the beginning, so we will call this a win
+                    current_stats_.valid = true;
+                    current_stats_.status = OptimizerStatus::SUCCESS;
+
+                } else {
+                    current_stats_.valid = false;
+                    current_stats_.status = (current_stats_.damping_parameter >= settings_.max_lambda)
+                                                ? OptimizerStatus::ILL_CONDITIONED
+                                                : OptimizerStatus::FAILED;
+                }
             }
 
             if (settings_.verbose) {
@@ -493,13 +513,9 @@ namespace factorama
         }
 
         // Step 7: Update statistics (use final accepted state)
-        Eigen::VectorXd& r_final = residual2_;
-        if (!step_accepted) {
-            r_final = residual1_;
-        }
         current_stats_.delta_norm = dx.norm();
-        current_stats_.chi2 = r_final.squaredNorm();
-        current_stats_.residual_norm = r_final.norm();
+        current_stats_.chi2 = 2.0 * new_cost;
+        current_stats_.residual_norm = step_accepted ? residual2_.norm() : residual1_.norm();
         current_stats_.current_iteration++;
 
         // Step 8: Optional verbose logging
@@ -521,6 +537,11 @@ namespace factorama
                       << " | density = " << 100.0 * J.nonZeros() / double(J.rows() * J.cols()) << " %\n";
             std::cout << "  Total time:            " << micros(t_end - t_start) << " us\n";
         }
+
+        // residual2_ belongs to the accepted state, so it becomes the next step's starting residual
+        if (step_accepted) {
+            residual1_.swap(residual2_);
+        }
     }
 
     void SparseOptimizer::prepare_to_estimate_covariances()
@@ -533,7 +554,6 @@ namespace factorama
         }
 
         if (!optimization_complete_) {
-
             return;
         }
 
@@ -545,9 +565,9 @@ namespace factorama
         // Step 2: compute Hessian
         cached_hessian_ = J.transpose() * J;
 
-        sparse_solver_.compute(cached_hessian_);
+        solver_cache_.update(cached_hessian_, graph_->structure_revision());
 
-        if (sparse_solver_.info() != Eigen::Success) {
+        if (solver_cache_.info() != Eigen::Success) {
             if (settings_.verbose) {
                 std::cerr << "[SparseOptimizer] Sparse Cholesky factorization failed for covariance estimation.\n";
             }
@@ -555,15 +575,13 @@ namespace factorama
         }
 
         // Check for singular/ill-conditioned matrix via diagonal elements
-        Eigen::VectorXd D = sparse_solver_.vectorD().cwiseAbs();
-        double min_diag = D.minCoeff();
-        double max_diag = D.maxCoeff();
-        double cond_estimate = max_diag / min_diag;
+        const HessianCondition condition = assess_hessian_condition(solver_cache_.vectorD());
 
-        if (min_diag < 1e-14 || cond_estimate > 1e12) {
+        if (!condition.is_usable()) {
             if (settings_.verbose) {
-                std::cerr << "[SparseOptimizer] Hessian is " << (min_diag < 1e-14 ? "singular" : "ill-conditioned")
-                          << " (min diag=" << min_diag << ", cond est=" << cond_estimate
+                std::cerr << "[SparseOptimizer] Hessian is " << (condition.is_singular() ? "singular" : "ill-conditioned")
+                          << " (min diag=" << condition.min_diag
+                          << ", cond est=" << condition.condition_estimate()
                           << ") - covariance estimation may be unreliable.\n";
             }
             // Note: We still allow covariance estimation to proceed, but warn the user
@@ -633,9 +651,9 @@ namespace factorama
         for (int i = 0; i < variable_size; i++) {
             B(placement.index + i, i) = 1.0;
         }
-        Eigen::MatrixXd X = sparse_solver_.solve(B);
+        Eigen::MatrixXd X = solver_cache_.solve(B);
 
-        if (sparse_solver_.info() != Eigen::Success) {
+        if (solver_cache_.info() != Eigen::Success) {
             if (settings_.verbose) {
                 std::cerr << "get covariance for variable " + variable->name() + ", solve failed" << std::endl;
             }

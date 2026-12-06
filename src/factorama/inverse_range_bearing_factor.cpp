@@ -6,13 +6,7 @@ namespace factorama
 
     void InverseRangeBearingFactor::compute_jacobians(std::vector<Eigen::MatrixXd>& jacobians_out) const
     {
-        // Ensure jacobians vector has correct size for 2 variables
-        if (jacobians_out.size() == 0) {
-            jacobians_out.resize(2);
-        } else if (jacobians_out.size() != 2) {
-            jacobians_out.clear();
-            jacobians_out.resize(2);
-        }
+        ensure_jacobian_count(jacobians_out, 2);
 
         const Eigen::Matrix3d& dcm_CW = pose_var_->dcm_CW();
         const Eigen::Vector3d& pos_C_W = pose_var_->pos_W();

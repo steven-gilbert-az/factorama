@@ -5,13 +5,7 @@ namespace factorama
 {
     void PoseOrientationBetweenFactor::compute_jacobians(std::vector<Eigen::MatrixXd>& jacobians) const
     {
-        // Ensure jacobians vector has correct size for 3 variables
-        if (jacobians.size() == 0) {
-            jacobians.resize(3);
-        } else if (jacobians.size() != 3) {
-            jacobians.clear();
-            jacobians.resize(3);
-        }
+        ensure_jacobian_count(jacobians, 3);
 
         // Use analytical jacobians for SO(3) manifold
         Eigen::Matrix3d dcm_P1W = pose1_->dcm_CW();

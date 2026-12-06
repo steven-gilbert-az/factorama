@@ -5,6 +5,11 @@
 namespace factorama
 {
 
+    double wrap_angle(double angle)
+    {
+        return std::atan2(std::sin(angle), std::cos(angle));
+    }
+
     Eigen::Matrix3d skew_symmetric(const Eigen::Vector3d& v)
     {
         Eigen::Matrix3d skew;

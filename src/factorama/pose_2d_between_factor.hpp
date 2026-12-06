@@ -74,13 +74,6 @@ namespace factorama
         double angle_weight_;    // 1.0 / angle_sigma
         bool local_frame_;
         int size_ = 3;
-
-        /**
-         * @brief Wrap angle difference to [-π, π]
-         * @param angle Input angle in radians
-         * @return Wrapped angle in [-π, π]
-         */
-        static double wrap_angle(double angle);
     };
 
 } // namespace factorama

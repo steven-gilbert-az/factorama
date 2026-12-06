@@ -57,10 +57,10 @@ namespace factorama
          */
         void set_pos_W(Eigen::Vector3d pos) { pos_W_ = pos; }
 
-        void print() const override
+        void print(std::ostream& os) const override
         {
-            std::cout << name() << std::endl;
-            std::cout << "Pos: \n" << pos_W() << std::endl;
+            os << name() << '\n';
+            os << "Pos: \n" << pos_W() << '\n';
         }
 
         std::shared_ptr<Variable> clone() const override { return std::make_shared<LandmarkVariable>(*this); }

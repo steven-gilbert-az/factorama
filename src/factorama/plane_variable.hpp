@@ -13,7 +13,7 @@ namespace factorama
      * The plane is parameterized as: n^T * p + d = 0
      * where:
      *   - n is a unit normal vector (3 components)
-     *   - d is the signed distance from origin
+     *   - d is the plane offset (the plane lies at signed distance -d from the origin)
      *
      * Total degrees of freedom: 3 (geometrically)
      * Internal representation: 4 parameters (unit vector + distance) - slightly underdetermined
@@ -28,7 +28,7 @@ namespace factorama
          * @brief Construct Plane variable from normal vector and distance
          * @param id Unique variable identifier
          * @param normal_vector Normal vector to the plane (will be normalized)
-         * @param distance Signed distance from the origin to the plane
+         * @param distance Offset term d in n^T * p + d = 0
          */
         PlaneVariable(int id, const Eigen::Vector3d& normal_vector, double distance)
             : unit_vector_(normal_vector.normalized())
@@ -76,8 +76,8 @@ namespace factorama
         const Eigen::Vector3d& unit_vector() const { return unit_vector_; }
 
         /**
-         * @brief Get signed distance from origin
-         * @return Distance from origin to plane
+         * @brief Get the plane offset in the Hessian normal form
+         * @return Offset d in n^T * p + d = 0 (the plane lies at signed distance -d from the origin)
          */
         double distance_from_origin() const { return distance_from_origin_; }
 
@@ -93,11 +93,11 @@ namespace factorama
             return unit_vector_.dot(point_pos_W) + distance_from_origin_;
         }
 
-        void print() const override
+        void print(std::ostream& os) const override
         {
-            std::cout << name() << std::endl;
-            std::cout << "Normal: " << unit_vector_.transpose() << std::endl;
-            std::cout << "Distance: " << distance_from_origin_ << std::endl;
+            os << name() << '\n';
+            os << "Normal: " << unit_vector_.transpose() << '\n';
+            os << "Distance: " << distance_from_origin_ << '\n';
         }
 
         std::shared_ptr<Variable> clone() const override { return std::make_shared<PlaneVariable>(*this); }

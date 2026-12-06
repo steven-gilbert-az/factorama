@@ -1,6 +1,7 @@
 #include <pybind11/pybind11.h>
 #include <pybind11/stl.h>
 #include <pybind11/eigen.h>
+#include <iostream>
 
 // Include generated docstrings (if available)
 #ifdef __has_include
@@ -90,10 +91,21 @@ PYBIND11_MODULE(_factorama, m) {
         .def("set_constant", &factorama::Variable::set_constant)
         .def("clone", &factorama::Variable::clone);
 
+    py::class_<factorama::ResidualKernel, std::shared_ptr<factorama::ResidualKernel>>(m, "ResidualKernel")
+        .def("weight", &factorama::ResidualKernel::weight)
+        .def("cost", &factorama::ResidualKernel::cost);
+
+    py::class_<factorama::HuberKernel, std::shared_ptr<factorama::HuberKernel>, factorama::ResidualKernel>(
+        m, "HuberKernel")
+        .def(py::init<double>(), py::arg("delta"))
+        .def("delta", &factorama::HuberKernel::delta);
+
     py::class_<factorama::Factor, std::shared_ptr<factorama::Factor>>(m, "Factor")
         .def("id", &factorama::Factor::id)
         .def("residual_size", &factorama::Factor::residual_size)
         .def("compute_residual", py::overload_cast<>(&factorama::Factor::compute_residual, py::const_))
+        .def("set_kernel", &factorama::Factor::set_kernel, py::arg("kernel"))
+        .def("kernel", &factorama::Factor::kernel)
         .def("variables", &factorama::Factor::variables)
         .def("name", &factorama::Factor::name)
         .def("type", &factorama::Factor::type);
@@ -319,7 +331,14 @@ PYBIND11_MODULE(_factorama, m) {
         .def(py::init<>())
         .def("add_variable", &factorama::FactorGraph::add_variable)
         .def("add_factor", &factorama::FactorGraph::add_factor)
+        .def("remove_variable", &factorama::FactorGraph::remove_variable,
+             "Remove a variable; fails if any factor still uses it", py::arg("id"))
+        .def("force_remove_variable", &factorama::FactorGraph::force_remove_variable,
+             "Remove a variable and every factor that references it", py::arg("id"))
+        .def("remove_factor", &factorama::FactorGraph::remove_factor,
+             "Remove a factor", py::arg("id"))
         .def("finalize_structure", &factorama::FactorGraph::finalize_structure)
+        .def("is_structure_finalized", &factorama::FactorGraph::is_structure_finalized)
         .def("compute_full_residual_vector",
              py::overload_cast<>(&factorama::FactorGraph::compute_full_residual_vector),
              py::return_value_policy::reference)
@@ -339,13 +358,20 @@ PYBIND11_MODULE(_factorama, m) {
         .def("residual", &factorama::FactorGraph::residual, py::return_value_policy::reference)
         .def("jacobian_valid", &factorama::FactorGraph::jacobian_valid)
         .def("residual_valid", &factorama::FactorGraph::residual_valid)
-        .def("print_structure", &factorama::FactorGraph::print_structure)
-        .def("print_variables", &factorama::FactorGraph::print_variables)
-        .def("print_jacobian_and_residual", &factorama::FactorGraph::print_jacobian_and_residual,
+        .def("print_structure",
+             [](const factorama::FactorGraph& graph) { graph.print_structure(std::cout); })
+        .def("print_variables",
+             [](const factorama::FactorGraph& graph) { graph.print_variables(std::cout); })
+        .def("print_jacobian_and_residual",
+             [](factorama::FactorGraph& graph, bool detailed) {
+                 graph.print_jacobian_and_residual(std::cout, detailed);
+             },
              py::arg("detailed") = false)
         .def("num_variables", &factorama::FactorGraph::num_variables)
         .def("num_values", &factorama::FactorGraph::num_values)
         .def("num_residuals", &factorama::FactorGraph::num_residuals)
+        .def("robust_cost", &factorama::FactorGraph::robust_cost)
+        .def("quadratic_cost", &factorama::FactorGraph::quadratic_cost)
         .def("set_verbose", &factorama::FactorGraph::set_verbose)
         .def("detailed_factor_test", &factorama::FactorGraph::detailed_factor_test,
              py::arg("jacobian_tol"), py::arg("verbose") = false);

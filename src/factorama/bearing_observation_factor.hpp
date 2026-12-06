@@ -51,14 +51,9 @@ namespace factorama
 
         Eigen::VectorXd compute_residual() const override
         {
-            Eigen::Vector3d pos_W = landmark_var_->pos_W();
-            Eigen::Vector3d pos_W_cam = pose_var_->pos_W();
-            Eigen::Matrix3d dcm_CW = pose_var_->dcm_CW();
-
-            Eigen::Vector3d delta_W = pos_W - pos_W_cam;
-            Eigen::Vector3d bearing_C_pred = (dcm_CW * delta_W).normalized();
-
-            return weight_ * (bearing_C_pred - bearing_C_obs_);
+            Eigen::VectorXd result(residual_size());
+            compute_residual(result);
+            return result;
         }
 
         void compute_residual(Eigen::Ref<Eigen::VectorXd> result) const override

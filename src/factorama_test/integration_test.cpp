@@ -56,8 +56,8 @@ OptimizationResult run_optimization_test(FactorGraph graph, const OptimizerSetti
 
     if (verbose) {
         std::cout << "**** INITIAL FACTOR GRAPH ****" << std::endl;
-        graph.print_structure();
-        graph.print_variables();
+        graph.print_structure(std::cout);
+        graph.print_variables(std::cout);
     }
 
     // Run jacobian test if requested (only for non-failure cases)
@@ -98,7 +98,7 @@ OptimizationResult run_optimization_test(FactorGraph graph, const OptimizerSetti
 
     if (verbose) {
         std::cout << "**** FINAL FACTOR GRAPH ****" << std::endl;
-        graph_copy->print_variables();
+        graph_copy->print_variables(std::cout);
     }
 
     // Test covariance estimation (should not crash) - only for successful optimizations

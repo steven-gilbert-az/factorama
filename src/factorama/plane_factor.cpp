@@ -5,20 +5,8 @@ namespace factorama
 {
 
     PlaneFactor::PlaneFactor(int id, Variable *point_var, PlaneVariable *plane_var, double sigma)
-        : point_var_(point_var)
-        , plane_var_(plane_var)
-        , weight_(1.0 / sigma)
-        ,
-
-        do_distance_scaling_(false)
-        , dist_scaling_r0_(1.0)
-        , dist_scaling_p0_(Eigen::Vector3d::Zero())
+        : PlaneFactor(id, point_var, plane_var, sigma, false, 1.0, Eigen::Vector3d::Zero())
     {
-        id_ = id;
-        assert(point_var != nullptr && "point_var cannot be nullptr");
-        assert(plane_var != nullptr && "plane_var cannot be nullptr");
-        assert(point_var_->size() == 3 && "PlaneFactor: point variable must be 3D");
-        assert(sigma > 0.0 && "PlaneFactor: sigma must be greater than zero");
     }
 
     PlaneFactor::PlaneFactor(int id, Variable *point_var, PlaneVariable *plane_var, double sigma,
@@ -39,75 +27,38 @@ namespace factorama
 
     Eigen::VectorXd PlaneFactor::compute_residual() const
     {
-        if (!do_distance_scaling_) {
-            // Old residual: simple signed distance from point to plane
-            // r = n^T * p + d
-            // where n is unit normal, p is point, d is distance from origin
-
-            Eigen::Vector3d point_pos = point_var_->value();
-            double distance = plane_var_->distance_from_point(point_pos);
-
-            Eigen::VectorXd res(1);
-            res(0) = weight_ * distance;
-            return res;
-        } else {
-            // New residual with distance scaling
-            // Extract values
-            Eigen::Vector3d p = point_var_->value();       // 3D point
-            Eigen::Vector3d n = plane_var_->unit_vector(); // unit normal
-            double d = plane_var_->distance_from_origin(); // plane offset: n·x = d
-
-            // Range term
-            Eigen::Vector3d diff = p - dist_scaling_p0_;
-            double r = diff.norm();
-            double scale = 1.0 + r / dist_scaling_r0_;
-
-            // Signed distance
-            double dist = n.dot(p) - d;
-
-            Eigen::VectorXd res(1);
-            res(0) = weight_ * (dist / scale);
-            return res;
-        }
+        Eigen::VectorXd result(residual_size());
+        compute_residual(result);
+        return result;
     }
 
     void PlaneFactor::compute_residual(Eigen::Ref<Eigen::VectorXd> result) const
     {
         result.resize(1);
         if (!do_distance_scaling_) {
-            // Old residual: simple signed distance from point to plane
+            // Residual without distance scaling
             Eigen::Vector3d point_pos = point_var_->value();
             double distance = plane_var_->distance_from_point(point_pos);
             result(0) = weight_ * distance;
         } else {
-            // New residual with distance scaling
+            // Residual with distance scaling
             Eigen::Vector3d p = point_var_->value();
-            Eigen::Vector3d n = plane_var_->unit_vector();
-            double d = plane_var_->distance_from_origin();
 
             // Range term
             Eigen::Vector3d diff = p - dist_scaling_p0_;
             double r = diff.norm();
             double scale = 1.0 + r / dist_scaling_r0_;
 
-            // Signed distance
-            double dist = n.dot(p) - d;
-            result(0) = weight_ * (dist / scale);
+            result(0) = weight_ * (plane_var_->distance_from_point(p) / scale);
         }
     }
 
     void PlaneFactor::compute_jacobians(std::vector<Eigen::MatrixXd>& jacobians) const
     {
-        // Ensure jacobians vector has correct size for 2 variables
-        if (jacobians.size() == 0) {
-            jacobians.resize(2);
-        } else if (jacobians.size() != 2) {
-            jacobians.clear();
-            jacobians.resize(2);
-        }
+        ensure_jacobian_count(jacobians, 2);
 
         if (!do_distance_scaling_) {
-            // Old Jacobians: without distance scaling
+            // Jacobians without distance scaling
             // Residual: r = weight * (n^T * p + d)
             // where n is plane normal (3D), p is point (3D), d is plane distance
 
@@ -146,11 +97,9 @@ namespace factorama
                 jacobians[1](0, 3) = weight_;
             }
         } else {
-            // New Jacobians with distance scaling
-            // Extract values
+            // Jacobians with distance scaling
             Eigen::Vector3d p = point_var_->value();
             Eigen::Vector3d n = plane_var_->unit_vector();
-            double d = plane_var_->distance_from_origin();
 
             // Range term
             Eigen::Vector3d diff = p - dist_scaling_p0_;
@@ -158,7 +107,7 @@ namespace factorama
             double scale = 1.0 + r / dist_scaling_r0_;
 
             // Signed distance
-            double dist = n.dot(p) - d;
+            double dist = plane_var_->distance_from_point(p);
 
             // Common partials
             Eigen::Vector3d dscale_dp = Eigen::Vector3d::Zero();
@@ -184,16 +133,15 @@ namespace factorama
             //
             // dr/d(n_hat) = weight * [ (p - p0 proj) term but all divided by scale ]
             //
-            // Original plane tangent projection preserved:
-            // dn_tangent = (I - n*n^T)
+            // Tangent projection: dn_tangent = (I - n*n^T)
             //
-            // ∂dist/∂n_tangent = p^T * (I - n*n^T)  (same as your old code)
+            // ∂dist/∂n_tangent = p^T * (I - n*n^T)
             //
-            // Chain rule: residual = dist/scale, scale independent of n
+            // residual = dist/scale, scale independent of n
             //
-            // => dr/dn_tangent = (1/scale) * (p_tangent)^T
+            // => dr/dn_tangent = (1/scale) * p_tangent^T
             //
-            // dr/dd = -1/scale
+            // dr/dd = 1/scale
 
             if (plane_var_->is_constant()) {
                 jacobians[1] = Eigen::MatrixXd();
@@ -207,7 +155,7 @@ namespace factorama
                 Eigen::Vector3d p_tangent = p - p_dot_n * n;
 
                 jacobians[1].block<1, 3>(0, 0) = weight_ * (p_tangent.transpose() / scale);
-                jacobians[1](0, 3) = weight_ * (-1.0 / scale);
+                jacobians[1](0, 3) = weight_ * (1.0 / scale);
             }
         }
     }

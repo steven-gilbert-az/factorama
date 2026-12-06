@@ -2,6 +2,7 @@
 #include <cstddef>
 
 #include "factorama/factor_graph.hpp"
+#include "factorama/solver_cache.hpp"
 #include "factorama/stopwatch.hpp"
 
 namespace factorama
@@ -67,6 +68,11 @@ namespace factorama
 
         // Enable rank deficiency check (may cost extra time)
         bool check_rank_deficiency = false;
+
+        // Keep taking steps until max_num_iterations is reached, ignoring convergence and
+        // divergence early exits. Used by benchmarks so every method does the same amount of
+        // work. Hard solver failures (singular Hessian, failed factorization) still stop the run.
+        bool force_max_iterations = false;
     };
 
     /**
@@ -143,6 +149,13 @@ namespace factorama
          */
         const OptimizerSettings& settings() const { return settings_; }
 
+        /**
+         * @brief Get the reusable solver state
+         *
+         * The solver only repeats its pattern analysis when the graph structure changes.
+         */
+        const SolverCache& solver_cache() const { return solver_cache_; }
+
         OptimizerStats initial_stats_;
         OptimizerStats current_stats_;
 
@@ -153,10 +166,6 @@ namespace factorama
 
         bool optimization_complete_ = false;
 
-        // ---- Cached Jacobian Pattern ----
-        bool jacobian_pattern_initialized_ = false;
-        Eigen::SparseMatrix<double> J_pattern_; // Only structure (non-zero pattern)
-
         // Cached Hessian (for covariance estimates)
         bool cached_hessian_valid_for_covariance_est_ = false;
         Eigen::SparseMatrix<double> cached_hessian_;
@@ -164,23 +173,21 @@ namespace factorama
         // Cached Residuals
         Eigen::VectorXd residual1_;
         Eigen::VectorXd residual2_;
+        // True when residual1_ matches the current variable values. Lets consecutive steps
+        // reuse the residual computed at the end of the previous step.
+        bool residual1_valid_ = false;
+        // Reused storage for the values LM restores when a step is rejected
+        std::vector<Eigen::VectorXd> original_values_;
         Eigen::SparseMatrix<double> H_;
         Eigen::VectorXd b_;
-        Eigen::VectorXd D_;
 
 
-        // Optional reuse of solver object (may reduce overhead)
-        Eigen::SimplicialLDLT<Eigen::SparseMatrix<double>> sparse_solver_;
-        // Eigen::SimplicialLLT<Eigen::SparseMatrix<double>> sparse_solver2_;
+        // Reusable solver state: pattern analysis and factorization
+        SolverCache solver_cache_;
 
         // ---- Optimization Step Functions ----
         void single_step_gauss_newton();
         void single_step_levenberg_marquardt();
-
-        // Internal utilities (e.g., convergence check, logging, damping updates)
-        bool check_convergence();
-        void print_iteration_summary();
-
 
         // Stopwatches for gathering runtime profiling data
         Stopwatch residual_stopwatch_;

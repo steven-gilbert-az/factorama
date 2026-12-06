@@ -68,19 +68,12 @@ namespace factorama
          */
         void set_theta(double theta);
 
-        void print() const override;
+        void print(std::ostream& os) const override;
 
         std::shared_ptr<Variable> clone() const override;
 
     private:
         Eigen::VectorXd pose_2d_; // [x, y, θ]
-
-        /**
-         * @brief Wrap angle to [-π, π]
-         * @param angle Input angle in radians
-         * @return Wrapped angle in [-π, π]
-         */
-        static double wrap_angle(double angle);
     };
 
 } // namespace factorama

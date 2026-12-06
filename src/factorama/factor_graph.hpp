@@ -2,35 +2,15 @@
 #include <unordered_map>
 #include <vector>
 #include <memory>
+#include <ostream>
 #include <type_traits>
 #include <Eigen/Sparse>
 #include "factorama/base_types.hpp"
+#include "factorama/graph_layout.hpp"
+#include "factorama/linearizer.hpp"
 
 namespace factorama
 {
-    /**
-     * @brief Internal structure tracking variable placement in the optimization problem
-     */
-    struct VariablePlacement
-    {
-        Variable *variable;
-        int index; // Start column in Jacobian
-        int dim;   // Variable dimension
-    };
-
-    /**
-     * @brief Internal structure tracking factor placement in the optimization problem
-     */
-    struct FactorPlacement
-    {
-        Factor *factor;
-        int residual_index = 0; // Start row in residual vector
-        int residual_dim = 0;
-
-        std::vector<int> variable_column_indices;
-        std::vector<int> variable_dims;
-    };
-
     /**
      * @brief Central container for factor graph optimization problems
      *
@@ -63,8 +43,30 @@ namespace factorama
         void add_factor(const std::shared_ptr<Factor>& factor);
 
         /**
+         * @brief Remove a variable from the graph
+         * @param id Variable ID
+         * @throws std::runtime_error if the variable is not in the graph or is still used by a factor
+         */
+        void remove_variable(int id);
+
+        /**
+         * @brief Remove a variable and every factor that references it
+         * @param id Variable ID
+         * @throws std::runtime_error if the variable is not in the graph
+         */
+        void force_remove_variable(int id);
+
+        /**
+         * @brief Remove a factor from the graph
+         * @param id Factor ID
+         * @throws std::runtime_error if the factor is not in the graph
+         */
+        void remove_factor(int id);
+
+        /**
          * @brief Finalize the graph structure for optimization
-         * Must be called after adding all variables and factors, before optimization
+         * Must be called after adding or removing variables and factors, before optimization.
+         * Does nothing if the structure has not changed since the last call.
          */
         void finalize_structure();
 
@@ -140,22 +142,23 @@ namespace factorama
 
         const Eigen::SparseMatrix<double>& sparse_jacobian() const
         {
-            if (!sparse_jacobian_valid_) {
-                throw std::runtime_error("Sparse Jacobian not valid — call compute_sparse_jacobian_matrix() first.");
-            }
-            return sparse_jacobian_;
+            return linearizer_.jacobian();
         }
 
         const Eigen::VectorXd& residual() const
         {
-            if (!residual_valid_) {
-                throw std::runtime_error("Residual not valid — call compute_full_jacobian_and_residual() first.");
-            }
-            return cached_residual_;
+            return linearizer_.residual();
         }
 
+        /// Robust cost 0.5*sum(rho(||r||^2)) from the most recent residual computation
+        double robust_cost() const { return linearizer_.robust_cost(); }
+
+        /// Ordinary least-squares cost 0.5*||r||^2 from the most recent residual computation
+        double quadratic_cost() const { return linearizer_.quadratic_cost(); }
+
         bool jacobian_valid() const { return jacobian_valid_; }
-        bool residual_valid() const { return residual_valid_; }
+        bool sparse_jacobian_valid() const { return linearizer_.jacobian_valid(); }
+        bool residual_valid() const { return linearizer_.residual_valid(); }
 
         // Type-safe variable lookup
         template <typename T>
@@ -171,41 +174,48 @@ namespace factorama
         }
 
         // Print helpers
-        void print_structure() const;
-        void print_variables() const;
-        void print_jacobian_and_residual(bool detailed = false);
+        void print_structure(std::ostream& os) const;
+        void print_variables(std::ostream& os) const;
+        void print_jacobian_and_residual(std::ostream& os, bool detailed = false);
 
         // Basic stats
         int num_variables() const { return static_cast<int>(variables_vector_.size()); }
-        int num_values() const { return num_values_; }
-        int num_residuals() const { return num_residuals_; }
+        int num_values() const { return layout_.num_values(); }
+        int num_residuals() const { return layout_.num_residuals(); }
+
+        bool is_structure_finalized() const { return structure_finalized_; }
+
+        /**
+         * @brief Counts how many times the layout has been rebuilt
+         *
+         * Changes when variables or factors are added or removed and the structure is
+         * finalized again. Solvers use it to tell whether their saved setup is still useful.
+         */
+        int structure_revision() const { return structure_revision_; }
+
+        const GraphLayout &layout() const { return layout_; }
 
         void set_verbose(bool verbose) { verbose_ = verbose; }
 
-        VariablePlacement variable_placement(int id, bool& valid_out) const
+        VariablePlacement variable_placement(int id, bool &valid_out) const
         {
-            auto it = variable_placement_.find(id);
-            if (it == variable_placement_.end()) {
-                valid_out = false;
-                return VariablePlacement(); // or maybe throw if that’s your style
-            }
-            valid_out = true;
-            return it->second;
+            return layout_.variable_placement(id, valid_out);
         }
 
-        FactorPlacement factor_placement(int id, bool& valid_out) const
+        FactorPlacement factor_placement(int id, bool &valid_out) const
         {
-            auto it = factor_placement_.find(id);
-            if (it == factor_placement_.end()) {
-                valid_out = false;
-                return FactorPlacement();
-            }
-            valid_out = true;
-            return it->second;
+            return layout_.factor_placement(id, valid_out);
         }
 
-        const std::unordered_map<int, VariablePlacement>& variable_placement_map() const { return variable_placement_; }
-        const std::unordered_map<int, FactorPlacement>& factor_placement_map() const { return factor_placement_; }
+        const std::unordered_map<int, VariablePlacement> &variable_placement_map() const
+        {
+            return layout_.variable_placements();
+        }
+
+        const std::unordered_map<int, FactorPlacement> &factor_placement_map() const
+        {
+            return layout_.factor_placements();
+        }
 
         // detailed_factor_test:
         // Test all factors to ensure that they seem healthy.
@@ -224,35 +234,19 @@ namespace factorama
 
         // Structure bookkeeping
         bool structure_finalized_ = false;
-        std::unordered_map<int, VariablePlacement> variable_placement_;
-        std::unordered_map<int, FactorPlacement> factor_placement_;
+        int structure_revision_ = 0;
+        GraphLayout layout_;
+        Linearizer linearizer_;
 
-        int num_residuals_ = 0;
-        int num_values_ = 0;
-
-        // Cached computation
+        // Cached dense computation (kept as a reference implementation)
         Eigen::MatrixXd cached_jacobian_;
         bool jacobian_valid_ = false;
-
-        Eigen::VectorXd cached_residual_;
-        bool residual_valid_ = false;
-
-
-        Eigen::SparseMatrix<double> sparse_jacobian_;
-        std::vector<std::vector<Eigen::MatrixXd>> sparse_jacobian_components_;
-        bool sparse_jacobian_initialized_ = false;
-        bool sparse_jacobian_valid_ = false;
-
-        // Sparse jacobian indices and data.
-        // Each element in the "outer" layer is a column
-        std::vector<std::vector<int>> sparse_jacobian_row_indices_;
-        std::vector<std::vector<double>> sparse_jacobian_data_;
 
         // Misc
         bool verbose_ = false;
 
-        // Helper functions
-        void copy_sparse_data_to_eigen_matrix();
+        // Mark the layout, linearizer, and caches as out of date after an edit
+        void mark_structure_changed();
     };
 
 } // namespace factorama

@@ -56,7 +56,7 @@ void run_example_simple() {
     optimizer.optimize();
 
     std::cout << "Finished optimizing. Final Graph:" << std::endl;
-    graph_ptr->print_variables();
+    graph_ptr->print_variables(std::cout);
 
 }
 

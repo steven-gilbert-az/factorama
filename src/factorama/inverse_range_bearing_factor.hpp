@@ -55,22 +55,9 @@ namespace factorama
 
         Eigen::VectorXd compute_residual() const override
         {
-            // 1. Get world to camera dcm
-            const Eigen::Matrix3d& dcm_CW = pose_var_->dcm_CW();
-            const Eigen::Vector3d& pos_C_W = pose_var_->pos_W();
-
-            // 2. Get 3D point from inverse range
-            Eigen::Vector3d landmark_pos_W = inverse_range_var_->pos_W();
-
-            // 3. Transform to camera frame
-            Eigen::Vector3d pos_C = dcm_CW * (landmark_pos_W - pos_C_W);
-
-            // 4. Normalize to unit vector
-            Eigen::Vector3d bearing_C = pos_C.normalized();
-
-            // 5. Compute weighted residual
-            Eigen::Vector3d res = weight_ * (bearing_C - bearing_C_obs_);
-            return res;
+            Eigen::VectorXd result(residual_size());
+            compute_residual(result);
+            return result;
         }
 
         void compute_residual(Eigen::Ref<Eigen::VectorXd> result) const override

@@ -1,5 +1,6 @@
 #include "factorama/factor_graph.hpp"
 #include "factorama/numerical_jacobian.hpp"
+#include <algorithm>
 #include <stdexcept>
 #include <iostream>
 
@@ -13,6 +14,7 @@ namespace factorama
         }
         variables_map_[variable->id()] = variable.get();
         variables_vector_.push_back(variable);
+        mark_structure_changed();
     }
 
     void FactorGraph::add_factor(const std::shared_ptr<Factor>& factor)
@@ -23,6 +25,78 @@ namespace factorama
         }
         factors_map_[factor->id()] = factor.get();
         factors_.push_back(factor);
+        mark_structure_changed();
+    }
+
+    void FactorGraph::remove_variable(int id)
+    {
+        auto map_it = variables_map_.find(id);
+        if (map_it == variables_map_.end()) {
+            throw std::runtime_error("Variable with ID " + std::to_string(id) + " not found in factor graph.");
+        }
+
+        for (const auto& factor : factors_) {
+            for (const auto& variable : factor->variables()) {
+                if (variable != nullptr && variable->id() == id) {
+                    throw std::runtime_error("Cannot remove variable " + variable->name() + " (ID " +
+                                             std::to_string(id) + ") because factor " + factor->name() + " (ID " +
+                                             std::to_string(factor->id()) + ") still uses it.");
+                }
+            }
+        }
+
+        variables_map_.erase(map_it);
+        variables_vector_.erase(std::remove_if(variables_vector_.begin(), variables_vector_.end(),
+                                               [id](const std::shared_ptr<Variable>& variable) {
+                                                   return variable->id() == id;
+                                               }),
+                                variables_vector_.end());
+        mark_structure_changed();
+    }
+
+    void FactorGraph::force_remove_variable(int id)
+    {
+        if (variables_map_.find(id) == variables_map_.end()) {
+            throw std::runtime_error("Variable with ID " + std::to_string(id) + " not found in factor graph.");
+        }
+
+        std::vector<int> dependent_factor_ids;
+        for (const auto& factor : factors_) {
+            for (const auto& variable : factor->variables()) {
+                if (variable != nullptr && variable->id() == id) {
+                    dependent_factor_ids.push_back(factor->id());
+                    break;
+                }
+            }
+        }
+
+        for (int factor_id : dependent_factor_ids) {
+            remove_factor(factor_id);
+        }
+
+        remove_variable(id);
+    }
+
+    void FactorGraph::remove_factor(int id)
+    {
+        auto map_it = factors_map_.find(id);
+        if (map_it == factors_map_.end()) {
+            throw std::runtime_error("Factor with ID " + std::to_string(id) + " not found in factor graph.");
+        }
+
+        factors_map_.erase(map_it);
+        factors_.erase(std::remove_if(factors_.begin(), factors_.end(),
+                                      [id](const std::shared_ptr<Factor>& factor) { return factor->id() == id; }),
+                       factors_.end());
+        mark_structure_changed();
+    }
+
+    void FactorGraph::mark_structure_changed()
+    {
+        structure_finalized_ = false;
+        jacobian_valid_ = false;
+        layout_.clear();
+        linearizer_.clear();
     }
 
     Variable *FactorGraph::get_variable(int id) const
@@ -86,68 +160,34 @@ namespace factorama
             throw std::runtime_error("apply_increment: must call finalize_structure() first");
         }
 
-        if (dx.size() != num_values_) {
+        if (dx.size() != layout_.num_values()) {
             throw std::runtime_error("apply_increment: increment vector size (" + std::to_string(dx.size()) +
-                                     ") does not match expected size (" + std::to_string(num_values_) + ")");
+                                     ") does not match expected size (" + std::to_string(layout_.num_values()) + ")");
         }
 
-        const auto& variables = get_all_variables();
-        for (const auto& var : variables) {
-            if (var->is_constant()) {
-                continue;
-            }
-
-            bool valid = false;
-            VariablePlacement placement = variable_placement(var->id(), valid);
-            if (!valid) {
-                std::cerr << "[FactorGraph] Skipping variable id=" << var->id() << " (no placement found)\n";
+        for (const auto& entry : layout_.variable_placements()) {
+            const VariablePlacement& placement = entry.second;
+            if (placement.dim == 0) {
                 continue;
             }
 
             if (placement.index + placement.dim > dx.size()) {
                 throw std::runtime_error("apply_increment: variable placement exceeds vector bounds for variable " +
-                                         std::to_string(var->id()));
+                                         std::to_string(placement.variable->id()));
             }
 
-            const Eigen::VectorXd local_dx = dx.segment(placement.index, placement.dim);
-            var->apply_increment(local_dx);
+            placement.variable->apply_increment(dx.segment(placement.index, placement.dim));
         }
     }
 
     Eigen::VectorXd& FactorGraph::compute_full_residual_vector()
     {
-        if (!structure_finalized_) {
-            throw std::runtime_error("Called before finalize_structure().");
-        }
-
-        if (!residual_valid_) {
-            cached_residual_ = Eigen::VectorXd::Zero(num_residuals_);
-        }
-
-        compute_full_residual_vector(cached_residual_);
-
-        residual_valid_ = true;
-
-        return cached_residual_;
+        return linearizer_.compute_residual();
     }
 
     void FactorGraph::compute_full_residual_vector(Eigen::VectorXd& result)
     {
-        if (!structure_finalized_) {
-            throw std::runtime_error("Called before finalize_structure().");
-        }
-
-        if (result.size() != num_residuals_) {
-            result.resize(num_residuals_);
-        }
-
-        for (const auto& it : factor_placement_) {
-            auto factor_placement = it.second;
-            const auto& factor = factor_placement.factor;
-            const int row_offset = factor_placement.residual_index;
-
-            factor->compute_residual(result.segment(row_offset, factor_placement.residual_dim));
-        }
+        linearizer_.compute_residual(result);
     }
 
     Eigen::MatrixXd& FactorGraph::compute_full_jacobian_matrix()
@@ -157,10 +197,10 @@ namespace factorama
         }
 
         if (!jacobian_valid_) {
-            cached_jacobian_ = Eigen::MatrixXd::Zero(num_residuals_, num_values_);
+            cached_jacobian_ = Eigen::MatrixXd::Zero(layout_.num_residuals(), layout_.num_values());
         }
 
-        for (const auto& it : factor_placement_) {
+        for (const auto& it : layout_.factor_placements()) {
             auto factor_placement = it.second;
             const auto& factor = factor_placement.factor;
             const int row_offset = factor_placement.residual_index;
@@ -173,7 +213,6 @@ namespace factorama
                 const auto& var = variables[i];
 
                 const auto& Ji = jacobians[i];
-                // int col_offset = variable_offset(var->id());
 
                 if (Ji.rows() == 0 || Ji.cols() == 0) {
                     // empty jacobian. ensure that this variable is meant to be constant, then move on
@@ -231,304 +270,72 @@ namespace factorama
 
     void FactorGraph::finalize_structure()
     {
-        variable_placement_.clear();
-        factor_placement_.clear();
-
-        int col_offset = 0;
-
-        // Assign column offsets for variables
-
-        for (size_t i = 0; i < variables_vector_.size(); i++) {
-            const auto& var = variables_vector_[i];
-            VariablePlacement placement;
-            placement.variable = var.get();
-            placement.index = col_offset;
-            if (var->is_constant()) {
-                placement.dim = 0;
-            } else {
-                placement.dim = var->size();
-            }
-            variable_placement_[var->id()] = placement;
-            col_offset += placement.dim;
+        if (structure_finalized_) {
+            return;
         }
 
-        int row_offset = 0;
+        layout_.build(variables_vector_, factors_);
+        linearizer_.build(layout_, factors_);
+        structure_revision_++;
 
-        // Assign row offsets and column mappings for each factor
-        for (size_t i = 0; i < factors_.size(); i++) {
-            const auto& factor = factors_[i];
-            FactorPlacement placement;
-            placement.factor = factor.get();
-            placement.residual_index = row_offset;
-            placement.residual_dim = factor->residual_size();
-
-            for (const auto& var : factor->variables()) {
-                if (var == nullptr) {
-                    throw std::runtime_error("Factor: " + factor->name() + "variable was null");
-                }
-
-                if (var->is_constant()) {
-                    continue;
-                }
-
-                bool var_placement_valid;
-                auto var_placement = variable_placement(var->id(), var_placement_valid);
-                if (!var_placement_valid) {
-                    throw std::runtime_error("Variable placement not found for variable: " + var->name() +
-                                             ". Variable may not have been added to the factor graph.");
-                }
-
-                placement.variable_column_indices.push_back(var_placement.index);
-                placement.variable_dims.push_back(var_placement.dim);
-            }
-
-
-            factor_placement_[i] = placement;
-            row_offset += placement.residual_dim;
-        }
-
-        num_residuals_ = row_offset;
-        num_values_ = col_offset;
-
-        if (num_residuals_ < num_values_) {
-            // The problem is guaranteed to be singular, so throw an error
-            throw std::runtime_error("num residuals - " + std::to_string(num_residuals_) +
-                                     ", should be >= num_values - " + std::to_string(num_values_));
-        }
-
-        // First, figure out the number of elements in each column
-        // std::vector<int> num_sparse_rows(num_values_, 0); // num sparse rows in each column
-        Eigen::VectorXi num_sparse_rows = Eigen::VectorXi::Zero(num_values_);
-        // for (const auto &fp : factor_placement_)
-        for (size_t i = 0; i < factors_.size(); i++) {
-            auto& fp = factor_placement_[i]; // TODO : switch to ID eventually
-            // const int row_base = fp.residual_index;
-            const int row_dim = fp.residual_dim;
-            for (auto& var : fp.factor->variables()) {
-                if (var->is_constant()) {
-                    continue;
-                }
-                auto& vp = variable_placement_[var->id()];
-
-                // for each column - add the num rows
-                int col_base = vp.index;
-                int col_dim = vp.dim;
-
-                for (int i = col_base; i < col_base + col_dim; i++) {
-                    num_sparse_rows[i] += row_dim;
-                }
-            }
-        }
-
-        sparse_jacobian_row_indices_ = std::vector<std::vector<int>>(num_values_);
-        sparse_jacobian_data_ = std::vector<std::vector<double>>(num_values_);
-
-        // preallocate the sparse data based on # of rows
-        for (int i = 0; i < num_values_; i++) {
-            sparse_jacobian_row_indices_[i] = std::vector<int>(num_sparse_rows[i]);
-            sparse_jacobian_data_[i] = std::vector<double>(num_sparse_rows[i]);
-        }
-
-        std::vector<int> current_row_index(num_values_, 0);
-
-        for (size_t i = 0; i < factors_.size(); i++) {
-            auto& fp = factor_placement_[i]; // TODO : switch to ID eventually
-            const int row_base = fp.residual_index;
-            const int row_dim = fp.residual_dim;
-
-            const auto& col_indices = fp.variable_column_indices;
-            const auto& col_dims = fp.variable_dims;
-
-            for (size_t j = 0; j < col_indices.size(); ++j) {
-                int col_base = col_indices[j];
-                int col_dim = col_dims[j];
-
-                for (int r = 0; r < row_dim; ++r) {
-                    for (int c = 0; c < col_dim; ++c) {
-                        int dense_row = row_base + r;
-                        int dense_col = col_base + c;
-                        int sparse_row = current_row_index[dense_col];
-                        sparse_jacobian_row_indices_[dense_col][sparse_row] = dense_row;
-                        current_row_index[dense_col]++;
-                    }
-                }
-            }
-        }
-
-        // Preallocate the sparse jacobian
-        sparse_jacobian_ = Eigen::SparseMatrix<double>(num_residuals_, num_values_);
-        sparse_jacobian_.reserve(num_sparse_rows);
-
-        sparse_jacobian_initialized_ = true;
-
-        sparse_jacobian_components_ = std::vector<std::vector<Eigen::MatrixXd>>(factors_.size());
+        // The dense Jacobian cache belongs to the previous structure
+        jacobian_valid_ = false;
 
         structure_finalized_ = true;
     }
 
     Eigen::SparseMatrix<double>& FactorGraph::compute_sparse_jacobian_matrix()
     {
-        if (!structure_finalized_) {
-            throw std::runtime_error("Called 'compute_sparse_jacobian_matrix' before finalize_structure().");
-        }
-
-        if (!sparse_jacobian_initialized_) {
-            throw std::runtime_error(
-                "Called 'compute_sparse_jacobian_matrix' without the sparse structure being initalized!!");
-        }
-
-        // sparse_jacobian_.setZero(); // Clean existing values but preserve structure
-        std::vector<int> current_row_index(num_values_, 0);
-        for (size_t factor_ind = 0; factor_ind < factors_.size(); factor_ind++)
-        // for (const auto &it : factor_placement_)
-        {
-            auto factor_placement = factor_placement_[factor_ind];
-            // auto factor_placement = it.second;
-            const auto& factor = factor_placement.factor;
-            // const int row_offset = factor_placement.residual_index;
-
-            // std::vector<Eigen::MatrixXd> jacobians;
-            std::vector<Eigen::MatrixXd>& jacobians = sparse_jacobian_components_[factor_ind];
-            factor->compute_jacobians(jacobians);
-            const auto& variables = factor->variables();
-
-            for (size_t i = 0; i < variables.size(); i++) {
-                const auto& var = variables[i];
-                const auto& Ji = jacobians[i];
-
-                bool var_valid = false;
-                auto var_placement = variable_placement(var->id(), var_valid);
-                if (!var_valid) {
-                    std::cerr << "var id: " << var->id() << " not found" << std::endl;
-                    continue;
-                }
-                int col_offset = var_placement.index;
-
-                // Iterate through each element of the Ji block and add non-zero s
-                for (int r = 0; r < Ji.rows(); ++r) {
-                    for (int c = 0; c < Ji.cols(); ++c) {
-                        double value = Ji(r, c);
-                        // int dense_row = row_offset + r;
-                        int dense_col = col_offset + c;
-                        int sparse_row = current_row_index[dense_col];
-                        // sparse_jacobian_.coeffRef(row_offset + r, col_offset + c) = value;
-                        // sparse_jacobian_.insert(row_offset + r, col_offset + c) = value;
-                        if (dense_col < 0 || dense_col >= int(sparse_jacobian_data_.size())) {
-                            throw std::runtime_error("column index " + std::to_string(dense_col) +
-                                                     " out of bounds for sparse jacobian data");
-                        }
-
-                        if (sparse_row < 0 || sparse_row >= int(sparse_jacobian_data_[dense_col].size())) {
-                            throw std::runtime_error("sparse row index " + std::to_string(sparse_row) +
-                                                     " out of bounds for sparse jacobian data");
-                        }
-
-                        sparse_jacobian_data_[dense_col][sparse_row] = value;
-                        current_row_index[dense_col]++;
-                    }
-                }
-            }
-        }
-
-        // // TODO: add to a verbose check
-        // std::cout << "[DEBUG] Sparse Jacobian build sanity check:\n";
-        // std::cout << "  Matrix rows: " << sparse_jacobian_.rows() << "\n";
-        // std::cout << "  Matrix cols: " << sparse_jacobian_.cols() << "\n";
-        // std::cout << "  Expected num_values_: " << num_values_ << "\n";
-        // std::cout << "  Row indices vector size: " << sparse_jacobian_row_indices_.size() << "\n";
-        // std::cout << "  Data vector size: " << sparse_jacobian_data_.size() << "\n";
-        // Fill in the "eigen sparse"
-
-        bool initialize_every_time = false;
-        // By "initializing every time" we can check for incidental zeros and sparse them out
-        // The sparsity pattern might theoretically be different
-        // each time
-
-        if (!sparse_jacobian_valid_ || initialize_every_time) {
-            if (initialize_every_time) {
-                // sparse_jacobian_.setZero();
-            }
-
-            for (int col = 0; col < num_values_; ++col) {
-                // std::cout << "startvec: " << col << std::endl;
-                // sparse_jacobian_.startVec(col);
-                auto& this_col_indices = sparse_jacobian_row_indices_[col];
-
-                for (size_t i = 0; i < this_col_indices.size(); ++i) {
-                    double value = sparse_jacobian_data_[col][i];
-                    if (initialize_every_time && fabs(value) < 1e-12) {
-                        continue;
-                    }
-                    int row_index = this_col_indices[i];
-
-                    // sparse_jacobian_.insertBack(row_index, col) = value;
-                    sparse_jacobian_.coeffRef(row_index, col) = value;
-                }
-            }
-            // sparse_jacobian_.makeCompressed();s
-            sparse_jacobian_.finalize();
-        } else {
-            // subsequent population of sparse_jacobian_
-            // use the following template, except calculate the index from row/col
-            // double* values = J.valuePtr(); // Fast pointer access
-            // for (int i : indices) {
-            //     values[i] = calculated_jacobian_value; // Or += / *= etc
-            // }
-
-            copy_sparse_data_to_eigen_matrix();
-        }
-        sparse_jacobian_valid_ = true;
-
-        return sparse_jacobian_;
+        return linearizer_.compute_jacobian();
     }
 
-    void FactorGraph::print_structure() const
+    void FactorGraph::print_structure(std::ostream& os) const
     {
         if (!structure_finalized_) {
             throw std::runtime_error("Cannot print structure — finalize_structure() hasn't been called.");
         }
 
-        std::cout << "Factor graph structure:\n";
-        std::cout << "  Variables: " << variables_vector_.size() << "\n";
-        std::cout << "  Factors: " << factors_.size() << "\n";
-        std::cout << "  Residuals: " << num_residuals_ << "\n";
-        std::cout << "  Values: " << num_values_ << "\n";
+        os << "Factor graph structure:\n";
+        os << "  Variables: " << variables_vector_.size() << "\n";
+        os << "  Factors: " << factors_.size() << "\n";
+        os << "  Residuals: " << layout_.num_residuals() << "\n";
+        os << "  Values: " << layout_.num_values() << "\n";
     }
 
-    void FactorGraph::print_variables() const
+    void FactorGraph::print_variables(std::ostream& os) const
     {
-        std::cout << "Variables:\n";
+        os << "Variables:\n";
 
         for (const auto& var : variables_vector_) {
-            var->print();
+            var->print(os);
         }
     }
 
-    void FactorGraph::print_jacobian_and_residual(bool detailed)
+    void FactorGraph::print_jacobian_and_residual(std::ostream& os, bool detailed)
     {
         compute_full_jacobian_and_residual();
         if (!jacobian_valid_) {
             throw std::runtime_error("Jacobian not valid — call compute_full_jacobian_and_residual() first.");
         }
 
-        std::cout << "Jacobian: " << cached_jacobian_.rows() << " x " << cached_jacobian_.cols() << "\n";
+        os << "Jacobian: " << cached_jacobian_.rows() << " x " << cached_jacobian_.cols() << "\n";
 
         for (int i = 0; i < cached_jacobian_.cols(); ++i) {
             if (cached_jacobian_.col(i).norm() < 1e-12) {
-                std::cout << "  ⚠️  Near-zero column in Jacobian: param " << i << "\n";
+                os << "  ⚠️  Near-zero column in Jacobian: param " << i << "\n";
             }
         }
 
         Eigen::JacobiSVD<Eigen::MatrixXd> svd(cached_jacobian_);
-        std::cout << "Jacobian rank: " << svd.rank() << "\n";
-        std::cout << "Condition estimate: " << svd.singularValues()(0) / svd.singularValues().tail(1)(0) << "\n";
+        os << "Jacobian rank: " << svd.rank() << "\n";
+        os << "Condition estimate: " << svd.singularValues()(0) / svd.singularValues().tail(1)(0) << "\n";
 
-        std::cout << "Residual norm: " << cached_residual_.norm() << "\n";
+        os << "Residual norm: " << residual().norm() << "\n";
 
         if (detailed) {
             Eigen::IOFormat fmt(4, 0, ", ", "\n", "[", "]");
-            std::cout << "Full Jacobian:\n" << cached_jacobian_.format(fmt) << "\n";
-            std::cout << "Full Residual:\n" << cached_residual_.format(fmt) << "\n";
+            os << "Full Jacobian:\n" << cached_jacobian_.format(fmt) << "\n";
+            os << "Full Residual:\n" << residual().format(fmt) << "\n";
         }
     }
 
@@ -666,52 +473,5 @@ namespace factorama
         }
 
         return all_passed;
-    }
-
-    void FactorGraph::copy_sparse_data_to_eigen_matrix()
-    {
-        double *values = sparse_jacobian_.valuePtr();
-        int running_index = 0;
-        int total_nonzeros = sparse_jacobian_.nonZeros();
-
-        // Validate preconditions
-        if (!values) {
-            throw std::runtime_error("FactorGraph: Sparse matrix valuePtr() returned null");
-        }
-        if (total_nonzeros < 0) {
-            throw std::runtime_error("FactorGraph: Invalid nonzeros count");
-        }
-
-        for (int col = 0; col < num_values_; ++col) {
-            const size_t num_elem = sparse_jacobian_row_indices_[col].size();
-            const auto& source_data = sparse_jacobian_data_[col];
-
-            // Comprehensive bounds checking
-            if (source_data.size() != num_elem) {
-                throw std::runtime_error("FactorGraph: Data/indices size mismatch for column " + std::to_string(col));
-            }
-            if (source_data.empty()) {
-                continue; // Skip empty columns
-            }
-
-            // Check for size_t to int conversion safety
-            if (num_elem > static_cast<size_t>(std::numeric_limits<int>::max())) {
-                throw std::runtime_error("FactorGraph: Column has too many elements for int indexing");
-            }
-
-            const int num_elem_int = static_cast<int>(num_elem);
-
-            // Bounds checking with safe arithmetic
-            if (running_index < 0 || running_index >= total_nonzeros) {
-                throw std::runtime_error("FactorGraph: Invalid running_index " + std::to_string(running_index));
-            }
-            if (running_index + num_elem_int > total_nonzeros) {
-                throw std::runtime_error("FactorGraph: Sparse matrix bounds exceeded");
-            }
-
-            // Safe copy using iterators
-            std::copy(source_data.begin(), source_data.end(), &values[running_index]);
-            running_index += num_elem_int;
-        }
     }
 } // namespace factorama

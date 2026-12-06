@@ -1,31 +1,35 @@
 #pragma once
+#include <algorithm>
+#include <cassert>
+#include <cmath>
 #include <Eigen/Dense>
-#include <vector>
 
 namespace factorama
 {
     /**
-     * Base class for kernels that adjust residual in factor graph optimization.
+     * @brief Robust loss applied to a factor's residual block.
+     *
+     * Losses are written as rho(s) where s = ||r||^2 and normalized so rho(s) = s
+     * for residuals in the quadratic region. The linearizer scales both the residual
+     * and its Jacobian by sqrt(rho'(s)).
      */
     class ResidualKernel
     {
     public:
         virtual ~ResidualKernel() = default;
 
-        /**
-         * Apply robust weighting to residual vector.
-         */
-        virtual Eigen::VectorXd apply_to_residual(const Eigen::VectorXd& residual) = 0;
+        /// rho'(s): IRLS weight for a residual block with squared norm s.
+        virtual double weight(double squared_norm) const = 0;
 
-        /**
-         * Apply robust weighting to jacobians with proper chain rule.
-         */
-        virtual void apply_to_jacobians(const Eigen::VectorXd& residual, std::vector<Eigen::MatrixXd>& jacobians) = 0;
+        /// rho(s): robust cost for a residual block with squared norm s.
+        virtual double cost(double squared_norm) const = 0;
     };
 
     /**
-     * Huber robust kernel - linear for small residuals, quadratic for large ones.
-     * Loss function: rho(r) = r^2/2 if ||r|| <= delta, delta*||r|| - delta^2/2 otherwise
+     * @brief Huber loss: quadratic for ||r|| <= delta, linear beyond.
+     *
+     * rho(s) = s                     if ||r|| <= delta
+     * rho(s) = 2*delta*||r|| - delta^2 otherwise
      */
     class HuberKernel : public ResidualKernel
     {
@@ -36,57 +40,22 @@ namespace factorama
         explicit HuberKernel(double delta)
             : delta_(delta)
         {
+            assert(delta > 0.0 && "HuberKernel delta must be greater than zero");
         }
 
-        Eigen::VectorXd apply_to_residual(const Eigen::VectorXd& residual) override
+        double weight(double squared_norm) const override
         {
-            double r_norm = residual.norm();
-            if (r_norm <= delta_) {
-                return residual;
-            }
-            return residual * std::sqrt(delta_ / r_norm);
+            const double norm = std::sqrt(std::max(0.0, squared_norm));
+            return (norm <= delta_) ? 1.0 : delta_ / norm;
         }
 
-        void apply_to_jacobians(const Eigen::VectorXd& residual, std::vector<Eigen::MatrixXd>& jacobians) override
+        double cost(double squared_norm) const override
         {
-            double r_norm = residual.norm();
-            if (r_norm <= delta_ || r_norm < 1e-12) {
-                return;
-            }
-
-            // Chain rule: w * J_r + r * (w_deriv) * (r^T * J_r) / ||r||
-            double w = std::sqrt(delta_ / r_norm);
-            double w_deriv = -0.5 * delta_ / (r_norm * r_norm * r_norm);
-
-            for (auto& jac : jacobians) {
-                jac = w * jac + w_deriv * residual * (residual.transpose() * jac);
-            }
+            const double norm = std::sqrt(std::max(0.0, squared_norm));
+            return (norm <= delta_) ? squared_norm : 2.0 * delta_ * norm - delta_ * delta_;
         }
 
         double delta() const { return delta_; }
     };
 
-    /*
-     * Example factor integration:
-     *
-     * virtual Eigen::VectorXd compute_weighted_residual() const {
-     *     auto residual = compute_residual();
-     *     if (kernel_) {
-     *         residual = kernel_->apply_to_residual(residual);
-     *     }
-     *     return residual * std::sqrt(weight());
-     * }
-     *
-     * virtual void compute_weighted_jacobians(std::vector<Eigen::MatrixXd>& jacobians) const {
-     *     auto residual = compute_residual();
-     *     compute_jacobians(jacobians);
-     *     if (kernel_) {
-     *         kernel_->apply_to_jacobians(residual, jacobians);
-     *     }
-     *     double w = std::sqrt(weight());
-     *     for (auto& jac : jacobians) {
-     *         jac *= w;
-     *     }
-     * }
-     */
 } // namespace factorama

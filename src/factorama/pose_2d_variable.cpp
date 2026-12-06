@@ -62,22 +62,16 @@ namespace factorama
         pose_2d_(2) = wrap_angle(theta);
     }
 
-    void Pose2DVariable::print() const
+    void Pose2DVariable::print(std::ostream& os) const
     {
-        std::cout << name() << std::endl;
-        std::cout << "Position: [" << pose_2d_(0) << ", " << pose_2d_(1) << "]" << std::endl;
-        std::cout << "Theta: " << pose_2d_(2) << " rad (" << (pose_2d_(2) * 180.0 / PI) << " deg)" << std::endl;
+        os << name() << '\n';
+        os << "Position: [" << pose_2d_(0) << ", " << pose_2d_(1) << "]\n";
+        os << "Theta: " << pose_2d_(2) << " rad (" << (pose_2d_(2) * 180.0 / PI) << " deg)\n";
     }
 
     std::shared_ptr<Variable> Pose2DVariable::clone() const
     {
         return std::make_shared<Pose2DVariable>(*this);
-    }
-
-    double Pose2DVariable::wrap_angle(double angle)
-    {
-        // Wrap angle to [-π, π] using atan2 for robust handling
-        return std::atan2(std::sin(angle), std::cos(angle));
     }
 
 } // namespace factorama

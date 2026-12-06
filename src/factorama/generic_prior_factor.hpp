@@ -54,15 +54,9 @@ namespace factorama
 
         void compute_jacobians(std::vector<Eigen::MatrixXd>& jacobians) const override
         {
-            if (jacobians.size() == 0) {
-                jacobians.emplace_back(); // create a jacobian element
-            } else if (jacobians.size() > 1) {
-                jacobians.clear();
-                jacobians.emplace_back();
-            }
+            ensure_jacobian_count(jacobians, 1);
 
             if (variable_->is_constant()) {
-                jacobians.emplace_back(); // Empty Jacobian if variable is constant
                 jacobians[0] = Eigen::MatrixXd();
             } else {
                 if (jacobians[0].rows() != size_ || jacobians[0].cols() != size_) {

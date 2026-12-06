@@ -1505,6 +1505,32 @@ TEST_CASE("PlaneFactor with distance scaling: analytical Jacobian matches numeri
         REQUIRE(std::abs(res_scaled(0)) < std::abs(res_unscaled(0)));
         REQUIRE(std::abs(res_scaled(0) * 3.0 - res_unscaled(0)) < precision_tol);
     }
+
+    SECTION("Distance scaling uses the same sign convention as the unscaled residual")
+    {
+        // Plane z = 5 in Hessian form: n = (0, 0, 1), d = -5
+        Eigen::Vector3d normal(0.0, 0.0, 1.0);
+        auto plane = std::make_shared<PlaneVariable>(1, normal, -5.0);
+
+        // Point 3 above the plane, 3 from the scaling origin at (0, 0, 5)
+        auto point = std::make_shared<LandmarkVariable>(0, Eigen::Vector3d(0.0, 0.0, 8.0));
+
+        double sigma = 1.0;
+        double dist_scaling_r0 = 4.0;
+        Eigen::Vector3d dist_scaling_p0(0.0, 0.0, 5.0);
+        auto scaled = std::make_shared<PlaneFactor>(0, point.get(), plane.get(), sigma, true, dist_scaling_r0,
+                                                    dist_scaling_p0);
+        auto unscaled = std::make_shared<PlaneFactor>(1, point.get(), plane.get(), sigma);
+
+        // Residual: (n^T * p + d) / scale = 3 / 1.75
+        REQUIRE(std::abs(unscaled->compute_residual()(0) - 3.0) < precision_tol);
+        REQUIRE(std::abs(scaled->compute_residual()(0) - 3.0 / 1.75) < precision_tol);
+
+        // dr/dd keeps the same sign as the unscaled factor
+        std::vector<Eigen::MatrixXd> jacobians;
+        scaled->compute_jacobians(jacobians);
+        REQUIRE(std::abs(jacobians[1](0, 3) - 1.0 / 1.75) < precision_tol);
+    }
 }
 
 

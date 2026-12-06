@@ -88,13 +88,7 @@ namespace factorama
 
         void compute_jacobians(std::vector<Eigen::MatrixXd>& jacobians) const override
         {
-            // Use numerical jacobians for now
-            // Note: ComputeNumericalJacobians restores all variable values after computation
-            // ComputeNumericalJacobians(*const_cast<CoordinateTransformFactor*>(this), jacobians);
-
-
             compute_analytical_jacobians(jacobians);
-            // compute_numerical_jacobians(jacobians);
         }
 
         void compute_numerical_jacobians(std::vector<Eigen::MatrixXd>& jacobians) const
@@ -104,20 +98,11 @@ namespace factorama
 
         void compute_analytical_jacobians(std::vector<Eigen::MatrixXd>& jacobians_out) const
         {
-            // TODO: implement
-            (void)jacobians_out;
-
             const Eigen::Matrix3d& dcm_AB = rot_AB_->rotation();
             double scale = scale_AB_->value()[0];
             const Eigen::Vector3d& lm_B = lm_B_->value();
 
-            // Ensure jacobians vector has correct size for 2 variables
-            if (jacobians_out.size() == 0) {
-                jacobians_out.resize(5);
-            } else if (jacobians_out.size() != 5) {
-                jacobians_out.clear();
-                jacobians_out.resize(2);
-            }
+            ensure_jacobian_count(jacobians_out, 5);
 
             if (rot_AB_->is_constant()) {
                 jacobians_out[0] = Eigen::MatrixXd();

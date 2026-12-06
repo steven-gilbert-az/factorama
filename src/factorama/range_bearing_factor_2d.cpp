@@ -1,4 +1,5 @@
 #include "range_bearing_factor_2d.hpp"
+#include "factorama/random_utils.hpp"
 #include <cmath>
 #include <stdexcept>
 
@@ -25,34 +26,9 @@ namespace factorama
 
     Eigen::VectorXd RangeBearingFactor2D::compute_residual() const
     {
-        // Get pose state
-        Eigen::Vector2d pos_pose = pose_var_->pos_2d();
-
-        // Get landmark position
-        Eigen::Vector2d pos_landmark = landmark_var_->value().head<2>();
-
-        // Compute delta in world frame
-        Eigen::Vector2d delta_world = pos_landmark - pos_pose;
-
-        // Rotate delta into pose frame
-        Eigen::Matrix2d R_T = pose_var_->dcm_2d().transpose();
-        Eigen::Vector2d delta_local = R_T * delta_world;
-
-        // Compute predicted range
-        double range_pred = delta_local.norm();
-
-        // Compute predicted bearing angle in pose frame
-        double bearing_pred = std::atan2(delta_local(1), delta_local(0));
-
-        // Compute residuals
-        double range_error = range_pred - range_obs_;
-        double bearing_error = bearing_pred - bearing_angle_obs_;
-        bearing_error = wrap_angle(bearing_error);
-
-        Eigen::VectorXd res(2);
-        res(0) = range_weight_ * range_error;
-        res(1) = bearing_weight_ * bearing_error;
-        return res;
+        Eigen::VectorXd result(residual_size());
+        compute_residual(result);
+        return result;
     }
 
     void RangeBearingFactor2D::compute_residual(Eigen::Ref<Eigen::VectorXd> result) const
@@ -88,13 +64,7 @@ namespace factorama
 
     void RangeBearingFactor2D::compute_jacobians(std::vector<Eigen::MatrixXd>& jacobians) const
     {
-        // Ensure jacobians vector has correct size for 2 variables
-        if (jacobians.size() == 0) {
-            jacobians.resize(2);
-        } else if (jacobians.size() != 2) {
-            jacobians.clear();
-            jacobians.resize(2);
-        }
+        ensure_jacobian_count(jacobians, 2);
 
         // Get pose state
         Eigen::Vector2d pos_pose = pose_var_->pos_2d();
@@ -165,12 +135,6 @@ namespace factorama
             jacobians[1](1, 0) = -bearing_weight_ * (dy_local * c + dx_local * s) / r_sq;
             jacobians[1](1, 1) = -bearing_weight_ * (dy_local * s - dx_local * c) / r_sq;
         }
-    }
-
-    double RangeBearingFactor2D::wrap_angle(double angle)
-    {
-        // Wrap angle to [-π, π]
-        return std::atan2(std::sin(angle), std::cos(angle));
     }
 
 } // namespace factorama

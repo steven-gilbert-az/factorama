@@ -52,12 +52,12 @@ namespace factorama
     }
 
 
-    void InverseRangeVariable::print() const
+    void InverseRangeVariable::print(std::ostream& os) const
     {
-        std::cout << name() << std::endl;
-        std::cout << "Origin: " << origin_pos_W() << std::endl;
-        std::cout << "Range: " << 1.0 / inverse_range() << std::endl;
-        std::cout << "Pos: " << pos_W() << std::endl;
+        os << name() << '\n';
+        os << "Origin: " << origin_pos_W() << '\n';
+        os << "Range: " << 1.0 / inverse_range() << '\n';
+        os << "Pos: " << pos_W() << '\n';
     }
 
     std::shared_ptr<Variable> InverseRangeVariable::clone() const

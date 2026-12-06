@@ -54,20 +54,9 @@ namespace factorama
 
         Eigen::VectorXd compute_residual() const override
         {
-            Eigen::Vector3d diff_W = pose_b_->pos_W() - pose_a_->pos_W();
-            Eigen::Vector3d res;
-
-            if (local_frame_) {
-                // Measurement in pose_a's local frame: transform world difference to pose_a's frame
-                Eigen::Matrix3d dcm_AW = pose_a_->dcm_CW();
-                Eigen::Vector3d diff_A = dcm_AW * diff_W;
-                res = diff_A - measured_diff_->value();
-            } else {
-                // Measurement in world frame (original behavior)
-                res = diff_W - measured_diff_->value();
-            }
-
-            return weight_ * res;
+            Eigen::VectorXd result(residual_size());
+            compute_residual(result);
+            return result;
         }
 
         void compute_residual(Eigen::Ref<Eigen::VectorXd> result) const override
@@ -90,13 +79,7 @@ namespace factorama
 
         void compute_jacobians(std::vector<Eigen::MatrixXd>& jacobians) const override
         {
-            // Ensure jacobians vector has correct size for 3 variables
-            if (jacobians.size() == 0) {
-                jacobians.resize(3);
-            } else if (jacobians.size() != 3) {
-                jacobians.clear();
-                jacobians.resize(3);
-            }
+            ensure_jacobian_count(jacobians, 3);
 
             if (local_frame_) {
                 // Local frame: residual = dcm_AW * (pos_b_W - pos_a_W) - measured_diff
@@ -116,9 +99,7 @@ namespace factorama
                     // Rotation part: d(dcm_AW * diff_W)/d(rot_a) = -[dcm_AW * diff_W]_×
                     // (negative sign due to left perturbation: R_new = exp([δθ]_×) * R)
                     Eigen::Vector3d diff_A = dcm_AW * diff_W;
-                    Eigen::Matrix3d skew_diff_A;
-                    skew_diff_A << 0, -diff_A(2), diff_A(1), diff_A(2), 0, -diff_A(0), -diff_A(1), diff_A(0), 0;
-                    jacobians[0].block<3, 3>(0, 3) = -weight_ * skew_diff_A;
+                    jacobians[0].block<3, 3>(0, 3) = -weight_ * skew_symmetric(diff_A);
                 }
 
                 // Jacobian w.r.t pose_b
@@ -241,16 +222,7 @@ namespace factorama
 
         void compute_residual(Eigen::Ref<Eigen::VectorXd> result) const override
         {
-            // Let P1 be the coordinate frame of the sensor that corresponds to Pose1
-            // Let P2 be the coordinate frame of the sensor that corresponds to pose2
-            Eigen::Matrix3d dcm_P1W = pose1_->dcm_CW();
-            Eigen::Matrix3d dcm_P2W = pose2_->dcm_CW();
-            Eigen::Matrix3d dcm_P1_P2 = calibration_rotation_12_->rotation();
-            //                       dcm_S2W * dcm_WS1 * dcm_S1_S2 ~= dcm_S2_S2 ~= Identity
-            Eigen::Matrix3d error = dcm_P2W * dcm_P1W.transpose() * dcm_P1_P2;
-
-            Eigen::Vector3d res = LogMapSO3(error);
-            result = weight_ * res;
+            result = compute_residual(pose1_, pose2_, calibration_rotation_12_);
         }
 
         Eigen::VectorXd compute_residual(PoseVariable *pose1, PoseVariable *pose2,

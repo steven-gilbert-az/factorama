@@ -34,31 +34,9 @@ namespace factorama
 
     Eigen::VectorXd BearingProjectionFactor2D::compute_residual() const
     {
-        // Get pose and landmark data
-        Eigen::Vector3d pos_W = landmark_->pos_W();
-        Eigen::Vector3d pos_W_cam = pose_->pos_W();
-        Eigen::Matrix3d dcm_CW = pose_->dcm_CW();
-
-        // Compute camera-frame point: y = dcm_CW * (X - t_CW)
-        // (unit vector)
-        Eigen::Vector3d bearing_C = (dcm_CW * (pos_W - pos_W_cam)).normalized();
-
-        // Compute along-ray depth
-        double depth = bearing_C_observed_.dot(bearing_C);
-
-        // Handle numerical edge case
-        if (depth <= reverse_depth_tolerance_) {
-            // Down-weight by returning large residual with effectively zero Jacobian
-            Eigen::Vector2d large_residual = Eigen::Vector2d::Constant(1.0);
-            std::cout << "Warning: BearingProjectionFactor2D depth=" << depth << " <= eps=" << reverse_depth_tolerance_
-                      << ", down-weighting factor" << std::endl;
-            return weight_ * large_residual;
-        }
-
-        // Compute residual: r = (T^T y)
-        Eigen::Vector2d r = T_.transpose() * bearing_C;
-
-        return weight_ * r;
+        Eigen::VectorXd result(residual_size());
+        compute_residual(result);
+        return result;
     }
 
     void BearingProjectionFactor2D::compute_residual(Eigen::Ref<Eigen::VectorXd> result) const
@@ -94,13 +72,7 @@ namespace factorama
 
     void BearingProjectionFactor2D::compute_jacobians(std::vector<Eigen::MatrixXd>& jacobians) const
     {
-        // Ensure jacobians vector has correct size for 2 variables
-        if (jacobians.size() == 0) {
-            jacobians.resize(2);
-        } else if (jacobians.size() != 2) {
-            jacobians.clear();
-            jacobians.resize(2);
-        }
+        ensure_jacobian_count(jacobians, 2);
 
         // Get pose and landmark data
         Eigen::Vector3d pos_W = landmark_->pos_W();

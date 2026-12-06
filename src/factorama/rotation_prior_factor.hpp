@@ -43,16 +43,9 @@ namespace factorama
 
         Eigen::VectorXd compute_residual() const override
         {
-            Eigen::Vector3d res;
-
-            // Use full SO(3) manifold approach
-            // For a prior factor: r = log(dcm_current * dcm_prior^T)
-            Eigen::Matrix3d dcm_AB_current = rotation_->dcm_AB();
-            Eigen::Matrix3d dcm_error = dcm_AB_current * dcm_AB_prior_.transpose();
-            res = LogMapSO3(dcm_error);
-
-
-            return weight_ * res;
+            Eigen::VectorXd result(residual_size());
+            compute_residual(result);
+            return result;
         }
 
         void compute_residual(Eigen::Ref<Eigen::VectorXd> result) const override
@@ -68,13 +61,7 @@ namespace factorama
 
         void compute_jacobians(std::vector<Eigen::MatrixXd>& jacobians) const override
         {
-            // Ensure jacobians vector has correct size for 1 variable
-            if (jacobians.size() == 0) {
-                jacobians.resize(1);
-            } else if (jacobians.size() != 1) {
-                jacobians.clear();
-                jacobians.resize(1);
-            }
+            ensure_jacobian_count(jacobians, 1);
 
             if (rotation_->is_constant()) {
                 // constant variable - empty jacobian

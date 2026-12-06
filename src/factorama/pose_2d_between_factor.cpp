@@ -1,4 +1,5 @@
 #include "pose_2d_between_factor.hpp"
+#include "factorama/random_utils.hpp"
 #include <cmath>
 
 namespace factorama
@@ -25,32 +26,9 @@ namespace factorama
 
     Eigen::VectorXd Pose2DBetweenFactor::compute_residual() const
     {
-        Eigen::VectorXd res(3);
-
-        // Position residual
-        Eigen::Vector2d relative_pos_W = pose_b_->pos_2d() - pose_a_->pos_2d();
-        Eigen::Vector2d measured_pos = measured_between_variable_->value().head<2>();
-        Eigen::Vector2d pos_error;
-
-        if (local_frame_) {
-            // Measurement in pose_a's local frame: transform world difference to pose_a's frame
-            Eigen::Matrix2d dcm_AW = pose_a_->dcm_2d();
-            Eigen::Vector2d relative_pos_A = dcm_AW * relative_pos_W;
-            pos_error = relative_pos_A - measured_pos;
-        } else {
-            // Measurement in world frame (original behavior)
-            pos_error = relative_pos_W - measured_pos;
-        }
-        res.head<2>() = position_weight_ * pos_error;
-
-        // Angle residual (wrapped to handle ±π discontinuity) - same for both modes
-        double relative_angle = pose_b_->theta() - pose_a_->theta();
-        double measured_angle = measured_between_variable_->value()(2);
-        double angle_error = relative_angle - measured_angle;
-        angle_error = wrap_angle(angle_error); // Critical: wrap to [-π, π]
-        res(2) = angle_weight_ * angle_error;
-
-        return res;
+        Eigen::VectorXd result(residual_size());
+        compute_residual(result);
+        return result;
     }
 
     void Pose2DBetweenFactor::compute_residual(Eigen::Ref<Eigen::VectorXd> result) const
@@ -83,13 +61,7 @@ namespace factorama
 
     void Pose2DBetweenFactor::compute_jacobians(std::vector<Eigen::MatrixXd>& jacobians) const
     {
-        // Ensure jacobians vector has correct size for 3 variables
-        if (jacobians.size() == 0) {
-            jacobians.resize(3);
-        } else if (jacobians.size() != 3) {
-            jacobians.clear();
-            jacobians.resize(3);
-        }
+        ensure_jacobian_count(jacobians, 3);
 
         if (local_frame_) {
             // Local frame: residual_pos = dcm_AW * (pos_b - pos_a) - measured_pos
@@ -188,12 +160,6 @@ namespace factorama
             // Angle part: d(res_angle)/d(measured_angle) = -angle_weight
             jacobians[2](2, 2) = -angle_weight_;
         }
-    }
-
-    double Pose2DBetweenFactor::wrap_angle(double angle)
-    {
-        // Wrap angle to [-π, π]
-        return std::atan2(std::sin(angle), std::cos(angle));
     }
 
 } // namespace factorama

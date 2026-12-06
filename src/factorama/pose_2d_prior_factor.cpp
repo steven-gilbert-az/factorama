@@ -1,4 +1,5 @@
 #include "pose_2d_prior_factor.hpp"
+#include "factorama/random_utils.hpp"
 #include <cmath>
 
 namespace factorama
@@ -18,18 +19,9 @@ namespace factorama
 
     Eigen::VectorXd Pose2DPriorFactor::compute_residual() const
     {
-        Eigen::VectorXd res(3);
-
-        // Position residual (weighted)
-        Eigen::Vector2d pos_error = pose_var_->pos_2d() - pose_prior_.head<2>();
-        res.head<2>() = position_weight_ * pos_error;
-
-        // Angle residual (weighted and wrapped to handle ±π discontinuity)
-        double angle_error = pose_var_->theta() - pose_prior_(2);
-        angle_error = wrap_angle(angle_error); // Critical: wrap to [-π, π]
-        res(2) = angle_weight_ * angle_error;
-
-        return res;
+        Eigen::VectorXd result(residual_size());
+        compute_residual(result);
+        return result;
     }
 
     void Pose2DPriorFactor::compute_residual(Eigen::Ref<Eigen::VectorXd> result) const
@@ -48,13 +40,7 @@ namespace factorama
 
     void Pose2DPriorFactor::compute_jacobians(std::vector<Eigen::MatrixXd>& jacobians) const
     {
-        // Ensure jacobians vector has correct size for 1 variable
-        if (jacobians.size() == 0) {
-            jacobians.resize(1);
-        } else if (jacobians.size() != 1) {
-            jacobians.clear();
-            jacobians.resize(1);
-        }
+        ensure_jacobian_count(jacobians, 1);
 
         if (pose_var_->is_constant()) {
             jacobians[0] = Eigen::MatrixXd();
@@ -70,12 +56,6 @@ namespace factorama
             // Angle part (1x1 identity, weighted)
             jacobians[0](2, 2) = angle_weight_;
         }
-    }
-
-    double Pose2DPriorFactor::wrap_angle(double angle)
-    {
-        // Wrap angle to [-π, π]
-        return std::atan2(std::sin(angle), std::cos(angle));
     }
 
 } // namespace factorama

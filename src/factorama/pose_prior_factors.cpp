@@ -18,8 +18,9 @@ namespace factorama
 
     Eigen::VectorXd PosePositionPriorFactor::compute_residual() const
     {
-        Eigen::Vector3d res = pose_->pos_W() - pos_prior_;
-        return weight_ * res;
+        Eigen::VectorXd result(residual_size());
+        compute_residual(result);
+        return result;
     }
 
     void PosePositionPriorFactor::compute_residual(Eigen::Ref<Eigen::VectorXd> result) const
@@ -29,13 +30,7 @@ namespace factorama
 
     void PosePositionPriorFactor::compute_jacobians(std::vector<Eigen::MatrixXd>& jacobians) const
     {
-        // Ensure jacobians vector has correct size for 1 variable
-        if (jacobians.size() == 0) {
-            jacobians.resize(1);
-        } else if (jacobians.size() != 1) {
-            jacobians.clear();
-            jacobians.resize(1);
-        }
+        ensure_jacobian_count(jacobians, 1);
 
         if (pose_->is_constant()) {
             jacobians[0] = Eigen::MatrixXd();
@@ -73,14 +68,9 @@ namespace factorama
 
     Eigen::VectorXd PoseOrientationPriorFactor::compute_residual() const
     {
-        // Use full SO(3) manifold approach
-        // For a prior factor: r = log(dcm_current * dcm_prior^T)
-        Eigen::Matrix3d dcm_CW_current = pose_->dcm_CW();
-        Eigen::Matrix3d dcm_CW_prior = ExpMapSO3(rot_CW_prior_);
-        Eigen::Matrix3d dcm_error = dcm_CW_current * dcm_CW_prior.transpose();
-        Eigen::Vector3d res = LogMapSO3(dcm_error);
-
-        return weight_ * res;
+        Eigen::VectorXd result(residual_size());
+        compute_residual(result);
+        return result;
     }
 
     void PoseOrientationPriorFactor::compute_residual(Eigen::Ref<Eigen::VectorXd> result) const
@@ -97,13 +87,7 @@ namespace factorama
 
     void PoseOrientationPriorFactor::compute_jacobians(std::vector<Eigen::MatrixXd>& jacobians) const
     {
-        // Ensure jacobians vector has correct size for 1 variable
-        if (jacobians.size() == 0) {
-            jacobians.resize(1);
-        } else if (jacobians.size() != 1) {
-            jacobians.clear();
-            jacobians.resize(1);
-        }
+        ensure_jacobian_count(jacobians, 1);
 
         if (pose_->is_constant()) {
             // constant variable - empty jacobian

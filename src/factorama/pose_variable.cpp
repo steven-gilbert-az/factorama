@@ -1,6 +1,7 @@
 #include "pose_variable.hpp"
 #include <iostream>
 #include <memory>
+#include <stdexcept>
 
 namespace factorama
 {
@@ -25,6 +26,9 @@ namespace factorama
 
     void PoseVariable::set_value_from_vector(const Eigen::VectorXd& x)
     {
+        if (x.size() != size()) {
+            throw std::runtime_error("set_value_from_vector(): size mismatch");
+        }
         pose_CW_ = x;
         recompute_dcm_CW();
     }
@@ -92,11 +96,11 @@ namespace factorama
         recompute_dcm_CW(); // This may be ever so slightly different than the input dcm_CW;
     }
 
-    void PoseVariable::print() const
+    void PoseVariable::print(std::ostream& os) const
     {
-        std::cout << name() << std::endl;
-        std::cout << "pos:" << pos_W() << std::endl;
-        std::cout << "dcm_CW: " << dcm_CW() << std::endl;
+        os << name() << '\n';
+        os << "pos:" << pos_W() << '\n';
+        os << "dcm_CW: " << dcm_CW() << '\n';
     }
 
     std::shared_ptr<Variable> PoseVariable::clone() const

@@ -7,6 +7,9 @@ namespace factorama
 
     constexpr double PI = 3.14159265358979323846;
 
+    /// Wrap an angle to [-π, π]
+    double wrap_angle(double angle);
+
     /// Create skew-symmetric matrix from 3D vector
     Eigen::Matrix3d skew_symmetric(const Eigen::Vector3d& v);
 
@@ -18,6 +21,9 @@ namespace factorama
 
     /// Logarithm map from SO(3) to so(3)
     Eigen::Vector3d LogMapSO3(const Eigen::Matrix3d& R);
+
+    /// Logarithm map from S2 tangent space at base_unit_vector to unit_vector
+    Eigen::Vector3d LogMapS2(const Eigen::Vector3d& base_unit_vector, Eigen::Vector3d& unit_vector);
 
     /// Compute the inverse right Jacobian for SO(3)
     Eigen::Matrix3d compute_inverse_right_jacobian_so3(const Eigen::Vector3d& omega);

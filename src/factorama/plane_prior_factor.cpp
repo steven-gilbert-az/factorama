@@ -21,22 +21,9 @@ namespace factorama
 
     Eigen::VectorXd PlanePriorFactor::compute_residual() const
     {
-        Eigen::Vector3d n_current = plane_->unit_vector();
-        double d_current = plane_->distance_from_origin();
-
-        Eigen::VectorXd res(4);
-
-        // Normal residual (first 3 components)
-        // Project the difference onto the tangent space at n_current
-        // to ensure we're measuring deviation along the manifold
-        Eigen::Vector3d n_diff = n_current - normal_prior_;
-        Eigen::Matrix3d tangent_projection = Eigen::Matrix3d::Identity() - n_current * n_current.transpose();
-        res.head<3>() = weight_normal_ * tangent_projection * n_diff;
-
-        // Distance residual (last component)
-        res(3) = weight_distance_ * (d_current - distance_prior_);
-
-        return res;
+        Eigen::VectorXd result(residual_size());
+        compute_residual(result);
+        return result;
     }
 
     void PlanePriorFactor::compute_residual(Eigen::Ref<Eigen::VectorXd> result) const
@@ -59,13 +46,7 @@ namespace factorama
 
     void PlanePriorFactor::compute_jacobians(std::vector<Eigen::MatrixXd>& jacobians) const
     {
-        // Ensure jacobians vector has correct size for 1 variable
-        if (jacobians.size() == 0) {
-            jacobians.resize(1);
-        } else if (jacobians.size() != 1) {
-            jacobians.clear();
-            jacobians.resize(1);
-        }
+        ensure_jacobian_count(jacobians, 1);
 
         if (plane_->is_constant()) {
             jacobians[0] = Eigen::MatrixXd();

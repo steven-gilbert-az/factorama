@@ -54,10 +54,10 @@ namespace factorama
 
         Eigen::Matrix3d& dcm_AB() { return dcm_AB_; }
 
-        void print() const override
+        void print(std::ostream& os) const override
         {
-            std::cout << "RotationVariable ID " << id_ << std::endl;
-            std::cout << dcm_AB_ << std::endl;
+            os << "RotationVariable ID " << id_ << '\n';
+            os << dcm_AB_ << '\n';
         }
 
         const Eigen::Matrix3d& rotation() const { return dcm_AB_; }
