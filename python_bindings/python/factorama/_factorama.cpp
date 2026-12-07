@@ -33,6 +33,10 @@
 #include <factorama/inverse_range_bearing_factor.hpp>
 #include <factorama/generic_between_factor.hpp>
 #include <factorama/linear_velocity_factor.hpp>
+#include <factorama/linear_difference_factor.hpp>
+#include <factorama/trapezoidal_integration_factor.hpp>
+#include <factorama/orientation_between_factor.hpp>
+#include <factorama/kinematic_state.hpp>
 #include <factorama/pose_prior_factors.hpp>
 #include <factorama/pose_2d_prior_factor.hpp>
 #include <factorama/pose_2d_between_factor.hpp>
@@ -204,10 +208,43 @@ PYBIND11_MODULE(_factorama, m) {
              py::keep_alive<1, 3>(), py::keep_alive<1, 4>(), py::keep_alive<1, 5>());
 
     py::class_<factorama::LinearVelocityFactor, std::shared_ptr<factorama::LinearVelocityFactor>, factorama::Factor>(m, "LinearVelocityFactor")
-        .def(py::init<int, factorama::Variable*, factorama::Variable*, factorama::Variable*, double, double>(),
+        .def(py::init<int, factorama::Variable*, factorama::Variable*, factorama::Variable*, double, double, int>(),
              "Create a LinearVelocityFactor",
-             py::arg("id"), py::arg("var_1"), py::arg("var_2"), py::arg("velocity_variable"), py::arg("dt"), py::arg("sigma") = 1.0,
+             py::arg("id"), py::arg("var_1"), py::arg("var_2"), py::arg("velocity_variable"),
+             py::arg("dt"), py::arg("sigma") = 1.0, py::arg("initial_index") = 0,
              py::keep_alive<1, 3>(), py::keep_alive<1, 4>(), py::keep_alive<1, 5>());
+
+    py::class_<factorama::TrapezoidalIntegrationFactor, std::shared_ptr<factorama::TrapezoidalIntegrationFactor>, factorama::Factor>(m, "TrapezoidalIntegrationFactor")
+        .def(py::init<int, factorama::Variable*, factorama::Variable*, factorama::Variable*, factorama::Variable*, double, double, int>(),
+             "Create a TrapezoidalIntegrationFactor",
+             py::arg("id"), py::arg("var_1"), py::arg("var_2"), py::arg("vel_1"), py::arg("vel_2"),
+             py::arg("dt"), py::arg("sigma") = 1.0, py::arg("initial_index") = 0,
+             py::keep_alive<1, 3>(), py::keep_alive<1, 4>(), py::keep_alive<1, 5>(), py::keep_alive<1, 6>())
+        .def("dt", &factorama::TrapezoidalIntegrationFactor::dt)
+        .def("initial_index", &factorama::TrapezoidalIntegrationFactor::initial_index);
+
+    py::class_<factorama::LinearDifferenceFactor, std::shared_ptr<factorama::LinearDifferenceFactor>, factorama::Factor>(m, "LinearDifferenceFactor")
+        .def(py::init<int, factorama::Variable*, factorama::Variable*, const Eigen::VectorXd&, double, int>(),
+             "Create a LinearDifferenceFactor with expected delta",
+             py::arg("id"), py::arg("var_1"), py::arg("var_2"), py::arg("expected_delta"),
+             py::arg("sigma") = 1.0, py::arg("initial_index") = 0,
+             py::keep_alive<1, 3>(), py::keep_alive<1, 4>())
+        .def(py::init<int, factorama::Variable*, factorama::Variable*, double, int, int>(),
+             "Create a zero-delta LinearDifferenceFactor",
+             py::arg("id"), py::arg("var_1"), py::arg("var_2"),
+             py::arg("sigma") = 1.0, py::arg("initial_index") = 0, py::arg("dim") = -1,
+             py::keep_alive<1, 3>(), py::keep_alive<1, 4>())
+        .def("expected_delta", &factorama::LinearDifferenceFactor::expected_delta)
+        .def("initial_index", &factorama::LinearDifferenceFactor::initial_index);
+
+    py::class_<factorama::OrientationBetweenFactor, std::shared_ptr<factorama::OrientationBetweenFactor>, factorama::Factor>(m, "OrientationBetweenFactor")
+        .def(py::init<int, factorama::Variable*, factorama::Variable*, const Eigen::Matrix3d&, double>(),
+             "Create an OrientationBetweenFactor for PoseVariable or RotationVariable",
+             py::arg("id"), py::arg("var_1"), py::arg("var_2"),
+             py::arg("dcm_21_expected") = Eigen::Matrix3d::Identity(),
+             py::arg("angle_sigma") = 1.0,
+             py::keep_alive<1, 3>(), py::keep_alive<1, 4>())
+        .def("dcm_21_expected", &factorama::OrientationBetweenFactor::dcm_21_expected);
 
     py::class_<factorama::PosePositionPriorFactor, std::shared_ptr<factorama::PosePositionPriorFactor>, factorama::Factor>(m, "PosePositionPriorFactor")
         .def(py::init<int, factorama::PoseVariable*, const Eigen::Vector3d&, double>(),
@@ -428,6 +465,64 @@ PYBIND11_MODULE(_factorama, m) {
         .def("settings", &factorama::SparseOptimizer::settings, py::return_value_policy::reference)
         .def_readwrite("initial_stats", &factorama::SparseOptimizer::initial_stats_)
         .def_readwrite("current_stats", &factorama::SparseOptimizer::current_stats_);
+
+    // Bind kinematics structs and wiring helpers
+    py::class_<factorama::KinematicSigmas> ks(m, "KinematicSigmas");
+    py::enum_<factorama::KinematicSigmas::Mode>(ks, "Mode")
+        .value("AccelNoise", factorama::KinematicSigmas::Mode::AccelNoise)
+        .value("PosRandomWalk", factorama::KinematicSigmas::Mode::PosRandomWalk)
+        .value("PerStep", factorama::KinematicSigmas::Mode::PerStep);
+    ks.def(py::init<>())
+        .def_readwrite("mode", &factorama::KinematicSigmas::mode)
+        .def_readwrite("sigma_pos", &factorama::KinematicSigmas::sigma_pos)
+        .def_readwrite("sigma_vel", &factorama::KinematicSigmas::sigma_vel)
+        .def_readwrite("sigma_rot", &factorama::KinematicSigmas::sigma_rot)
+        .def_static("from_accel_noise", &factorama::KinematicSigmas::from_accel_noise,
+                    py::arg("sigma_accel"), py::arg("sigma_angular_rate") = 0.0)
+        .def_static("from_pos_random_walk", &factorama::KinematicSigmas::from_pos_random_walk,
+                    py::arg("sigma_pos_rate"), py::arg("sigma_angular_rate") = 0.0)
+        .def_static("per_step", &factorama::KinematicSigmas::per_step,
+                    py::arg("sigma_pos"), py::arg("sigma_vel") = 0.0, py::arg("sigma_rot") = 0.0);
+
+    py::class_<factorama::PositionKinematicState>(m, "PositionKinematicState")
+        .def(py::init<>())
+        .def_readwrite("time", &factorama::PositionKinematicState::time)
+        .def_readwrite("pos", &factorama::PositionKinematicState::pos)
+        .def_readwrite("vel", &factorama::PositionKinematicState::vel)
+        .def_readwrite("accel", &factorama::PositionKinematicState::accel)
+        .def_static("create", &factorama::PositionKinematicState::create,
+                    py::arg("graph"), py::arg("time"), py::arg("pos_init"),
+                    py::arg("vel_init") = std::nullopt, py::arg("accel") = std::nullopt)
+        .def("predict_pos", &factorama::PositionKinematicState::predict_pos, py::arg("dt"))
+        .def("predict_vel", &factorama::PositionKinematicState::predict_vel, py::arg("dt"));
+
+    py::class_<factorama::PoseKinematicState>(m, "PoseKinematicState")
+        .def(py::init<>())
+        .def_readwrite("time", &factorama::PoseKinematicState::time)
+        .def_readwrite("pose", &factorama::PoseKinematicState::pose)
+        .def_readwrite("vel", &factorama::PoseKinematicState::vel)
+        .def_readwrite("accel", &factorama::PoseKinematicState::accel)
+        .def_readwrite("angular_velocity", &factorama::PoseKinematicState::angular_velocity)
+        .def_static("create", &factorama::PoseKinematicState::create,
+                    py::arg("graph"), py::arg("time"), py::arg("pos_init"), py::arg("dcm_CW_init"),
+                    py::arg("vel_init") = std::nullopt, py::arg("accel") = std::nullopt,
+                    py::arg("angular_velocity") = std::nullopt)
+        .def("predict_pos", &factorama::PoseKinematicState::predict_pos, py::arg("dt"))
+        .def("predict_vel", &factorama::PoseKinematicState::predict_vel, py::arg("dt"))
+        .def("predict_dcm_CW", &factorama::PoseKinematicState::predict_dcm_CW, py::arg("dt"));
+
+    m.def("connect_kinematics",
+          py::overload_cast<factorama::FactorGraph&, const factorama::PositionKinematicState&,
+                            const factorama::PositionKinematicState&, const factorama::KinematicSigmas&>(
+              &factorama::connect_kinematics),
+          "Wire kinematic transition factors between two PositionKinematicStates",
+          py::arg("graph"), py::arg("s1"), py::arg("s2"), py::arg("sigmas"));
+    m.def("connect_kinematics",
+          py::overload_cast<factorama::FactorGraph&, const factorama::PoseKinematicState&,
+                            const factorama::PoseKinematicState&, const factorama::KinematicSigmas&>(
+              &factorama::connect_kinematics),
+          "Wire kinematic transition factors between two PoseKinematicStates",
+          py::arg("graph"), py::arg("s1"), py::arg("s2"), py::arg("sigmas"));
 
     // Bind SO(3) utility functions
     m.def("ExpMapSO3", &factorama::ExpMapSO3,

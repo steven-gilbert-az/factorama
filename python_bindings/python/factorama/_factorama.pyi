@@ -6,10 +6,7 @@ import numpy
 import numpy.typing
 import scipy.sparse
 import typing
-__all__: list[str] = ['AUTO_ID', 'BearingObservationFactor', 'BearingObservationFactor2D', 'BearingProjectionFactor2D', 'CoordinateTransformFactor', 'ExpMapSO3', 'Factor', 'FactorGraph', 'FactorType', 'GenericBetweenFactor', 'GenericPriorFactor', 'GenericVariable', 'HuberKernel', 'InverseRangeBearingFactor', 'InverseRangeVariable', 'LinearVelocityFactor', 'LogMapSO3', 'OptimizerMethod', 'OptimizerSettings', 'OptimizerStats', 'OptimizerStatus', 'PlaneFactor', 'PlanePriorFactor', 'PlaneVariable', 'Pose2DBetweenFactor', 'Pose2DPriorFactor', 'Pose2DVariable', 'PoseOrientationBetweenFactor', 'PoseOrientationPriorFactor', 'PosePositionBetweenFactor', 'PosePositionPriorFactor', 'PoseVariable', 'PositionVariable', 'RangeBearingFactor2D', 'ResidualKernel', 'RotationPriorFactor', 'RotationVariable', 'SparseOptimizer', 'Variable', 'VariableType']
-AUTO_ID: int = -1
-_VarT = typing.TypeVar('_VarT', bound='Variable')
-_FactorT = typing.TypeVar('_FactorT', bound='Factor')
+__all__: list[str] = ['AUTO_ID', 'BearingObservationFactor', 'BearingObservationFactor2D', 'BearingProjectionFactor2D', 'CoordinateTransformFactor', 'ExpMapSO3', 'Factor', 'FactorGraph', 'FactorType', 'GenericBetweenFactor', 'GenericPriorFactor', 'GenericVariable', 'HuberKernel', 'InverseRangeBearingFactor', 'InverseRangeVariable', 'KinematicSigmas', 'LinearDifferenceFactor', 'LinearVelocityFactor', 'LogMapSO3', 'OptimizerMethod', 'OptimizerSettings', 'OptimizerStats', 'OptimizerStatus', 'OrientationBetweenFactor', 'PlaneFactor', 'PlanePriorFactor', 'PlaneVariable', 'Pose2DBetweenFactor', 'Pose2DPriorFactor', 'Pose2DVariable', 'PoseKinematicState', 'PoseOrientationBetweenFactor', 'PoseOrientationPriorFactor', 'PosePositionBetweenFactor', 'PosePositionPriorFactor', 'PoseVariable', 'PositionKinematicState', 'PositionVariable', 'RangeBearingFactor2D', 'ResidualKernel', 'RotationPriorFactor', 'RotationVariable', 'SparseOptimizer', 'TrapezoidalIntegrationFactor', 'Variable', 'VariableType', 'connect_kinematics']
 class BearingObservationFactor(Factor):
     def __init__(self, id: typing.SupportsInt, pose_var: PoseVariable, landmark_var: PositionVariable, bearing_C_observed: typing.Annotated[numpy.typing.ArrayLike, numpy.float64, "[3, 1]"], angle_sigma: typing.SupportsFloat = 1.0) -> None:
         """
@@ -41,13 +38,13 @@ class Factor:
         ...
     def id(self) -> int:
         ...
-    def kernel(self) -> ResidualKernel | None:
+    def kernel(self) -> ResidualKernel:
         ...
     def name(self) -> str:
         ...
     def residual_size(self) -> int:
         ...
-    def set_kernel(self, kernel: ResidualKernel | None) -> None:
+    def set_kernel(self, kernel: ResidualKernel) -> None:
         ...
     def type(self) -> FactorType:
         ...
@@ -59,10 +56,6 @@ class FactorGraph:
     def add_factor(self, arg0: Factor) -> int:
         ...
     def add_variable(self, arg0: Variable) -> int:
-        ...
-    def emplace_factor(self, factor_cls: type[_FactorT], *args: typing.Any, **kwargs: typing.Any) -> _FactorT:
-        ...
-    def emplace_variable(self, var_cls: type[_VarT], *args: typing.Any, **kwargs: typing.Any) -> _VarT:
         ...
     def apply_increment(self, arg0: typing.Annotated[numpy.typing.ArrayLike, numpy.float64, "[m, 1]"]) -> None:
         ...
@@ -76,10 +69,20 @@ class FactorGraph:
         ...
     def detailed_factor_test(self, jacobian_tol: typing.SupportsFloat, verbose: bool = False) -> bool:
         ...
+    def emplace_factor(self, arg0: typing.Any, *args, **kwargs) -> typing.Any:
+        """
+        Construct a Factor with AUTO_ID, add it to the graph, and return it
+        """
+    def emplace_variable(self, arg0: typing.Any, *args, **kwargs) -> typing.Any:
+        """
+        Construct a Variable with AUTO_ID, add it to the graph, and return it
+        """
     def finalize_structure(self) -> None:
         ...
     def force_remove_variable(self, id: typing.SupportsInt) -> None:
-        ...
+        """
+        Remove a variable and every factor that references it
+        """
     def get_all_factors(self) -> list[Factor]:
         ...
     def get_all_variables(self) -> list[Variable]:
@@ -109,9 +112,13 @@ class FactorGraph:
     def quadratic_cost(self) -> float:
         ...
     def remove_factor(self, id: typing.SupportsInt) -> None:
-        ...
+        """
+        Remove a factor
+        """
     def remove_variable(self, id: typing.SupportsInt) -> None:
-        ...
+        """
+        Remove a variable; fails if any factor still uses it
+        """
     def residual(self) -> typing.Annotated[numpy.typing.NDArray[numpy.float64], "[m, 1]"]:
         ...
     def residual_valid(self) -> bool:
@@ -159,7 +166,7 @@ class FactorType:
       pose_2d_between
     
       rotation_prior
-
+    
       custom
     """
     __members__: typing.ClassVar[dict[str, FactorType]]  # value = {'none': <FactorType.none: 0>, 'bearing_observation': <FactorType.bearing_observation: 1>, 'inverse_range_bearing': <FactorType.inverse_range_bearing: 2>, 'generic_prior': <FactorType.generic_prior: 3>, 'generic_between': <FactorType.generic_between: 4>, 'pose_position_prior': <FactorType.pose_position_prior: 5>, 'pose_orientation_prior': <FactorType.pose_orientation_prior: 6>, 'pose_position_between': <FactorType.pose_position_between: 7>, 'pose_orientation_between': <FactorType.pose_orientation_between: 8>, 'plane_factor': <FactorType.plane_factor: 9>, 'plane_prior': <FactorType.plane_prior: 10>, 'bearing_observation_2d': <FactorType.bearing_observation_2d: 11>, 'range_bearing_2d': <FactorType.range_bearing_2d: 12>, 'pose_2d_prior': <FactorType.pose_2d_prior: 13>, 'pose_2d_between': <FactorType.pose_2d_between: 14>, 'rotation_prior': <FactorType.rotation_prior: 15>, 'custom': <FactorType.custom: 16>}
@@ -258,15 +265,94 @@ class InverseRangeVariable(Variable):
     @minimum_inverse_range.setter
     def minimum_inverse_range(self, arg0: typing.SupportsFloat) -> None:
         ...
-class PositionVariable(Variable):
-    def __init__(self, id: typing.SupportsInt, pos_W_init: typing.Annotated[numpy.typing.ArrayLike, numpy.float64, "[3, 1]"]) -> None:
+class KinematicSigmas:
+    class Mode:
         """
-        Create a PositionVariable with 3D position
+        Members:
+        
+          AccelNoise
+        
+          PosRandomWalk
+        
+          PerStep
         """
-    def pos_W(self) -> typing.Annotated[numpy.typing.NDArray[numpy.float64], "[3, 1]"]:
+        AccelNoise: typing.ClassVar[KinematicSigmas.Mode]  # value = <Mode.AccelNoise: 0>
+        PerStep: typing.ClassVar[KinematicSigmas.Mode]  # value = <Mode.PerStep: 2>
+        PosRandomWalk: typing.ClassVar[KinematicSigmas.Mode]  # value = <Mode.PosRandomWalk: 1>
+        __members__: typing.ClassVar[dict[str, KinematicSigmas.Mode]]  # value = {'AccelNoise': <Mode.AccelNoise: 0>, 'PosRandomWalk': <Mode.PosRandomWalk: 1>, 'PerStep': <Mode.PerStep: 2>}
+        def __eq__(self, other: typing.Any) -> bool:
+            ...
+        def __getstate__(self) -> int:
+            ...
+        def __hash__(self) -> int:
+            ...
+        def __index__(self) -> int:
+            ...
+        def __init__(self, value: typing.SupportsInt) -> None:
+            ...
+        def __int__(self) -> int:
+            ...
+        def __ne__(self, other: typing.Any) -> bool:
+            ...
+        def __repr__(self) -> str:
+            ...
+        def __setstate__(self, state: typing.SupportsInt) -> None:
+            ...
+        def __str__(self) -> str:
+            ...
+        @property
+        def name(self) -> str:
+            ...
+        @property
+        def value(self) -> int:
+            ...
+    mode: KinematicSigmas.Mode
+    @staticmethod
+    def from_accel_noise(sigma_accel: typing.SupportsFloat, sigma_angular_rate: typing.SupportsFloat = 0.0) -> KinematicSigmas:
+        ...
+    @staticmethod
+    def from_pos_random_walk(sigma_pos_rate: typing.SupportsFloat, sigma_angular_rate: typing.SupportsFloat = 0.0) -> KinematicSigmas:
+        ...
+    @staticmethod
+    def per_step(sigma_pos: typing.SupportsFloat, sigma_vel: typing.SupportsFloat = 0.0, sigma_rot: typing.SupportsFloat = 0.0) -> KinematicSigmas:
+        ...
+    def __init__(self) -> None:
+        ...
+    @property
+    def sigma_pos(self) -> float:
+        ...
+    @sigma_pos.setter
+    def sigma_pos(self, arg0: typing.SupportsFloat) -> None:
+        ...
+    @property
+    def sigma_rot(self) -> float:
+        ...
+    @sigma_rot.setter
+    def sigma_rot(self, arg0: typing.SupportsFloat) -> None:
+        ...
+    @property
+    def sigma_vel(self) -> float:
+        ...
+    @sigma_vel.setter
+    def sigma_vel(self, arg0: typing.SupportsFloat) -> None:
+        ...
+class LinearDifferenceFactor(Factor):
+    @typing.overload
+    def __init__(self, id: typing.SupportsInt, var_1: Variable, var_2: Variable, expected_delta: typing.Annotated[numpy.typing.ArrayLike, numpy.float64, "[m, 1]"], sigma: typing.SupportsFloat = 1.0, initial_index: typing.SupportsInt = 0) -> None:
+        """
+        Create a LinearDifferenceFactor with expected delta
+        """
+    @typing.overload
+    def __init__(self, id: typing.SupportsInt, var_1: Variable, var_2: Variable, sigma: typing.SupportsFloat = 1.0, initial_index: typing.SupportsInt = 0, dim: typing.SupportsInt = -1) -> None:
+        """
+        Create a zero-delta LinearDifferenceFactor
+        """
+    def expected_delta(self) -> typing.Annotated[numpy.typing.NDArray[numpy.float64], "[m, 1]"]:
+        ...
+    def initial_index(self) -> int:
         ...
 class LinearVelocityFactor(Factor):
-    def __init__(self, id: typing.SupportsInt, var_1: Variable, var_2: Variable, velocity_variable: Variable, dt: typing.SupportsFloat, sigma: typing.SupportsFloat = 1.0) -> None:
+    def __init__(self, id: typing.SupportsInt, var_1: Variable, var_2: Variable, velocity_variable: Variable, dt: typing.SupportsFloat, sigma: typing.SupportsFloat = 1.0, initial_index: typing.SupportsInt = 0) -> None:
         """
         Create a LinearVelocityFactor
         """
@@ -451,6 +537,13 @@ class OptimizerStatus:
     @property
     def value(self) -> int:
         ...
+class OrientationBetweenFactor(Factor):
+    def __init__(self, id: typing.SupportsInt, var_1: Variable, var_2: Variable, dcm_21_expected: typing.Annotated[numpy.typing.ArrayLike, numpy.float64, "[3, 3]"] = ..., angle_sigma: typing.SupportsFloat = 1.0) -> None:
+        """
+        Create an OrientationBetweenFactor for PoseVariable or RotationVariable
+        """
+    def dcm_21_expected(self) -> typing.Annotated[numpy.typing.NDArray[numpy.float64], "[3, 3]"]:
+        ...
 class PlaneFactor(Factor):
     @typing.overload
     def __init__(self, id: typing.SupportsInt, point_var: Variable, plane_var: PlaneVariable, sigma: typing.SupportsFloat = 1.0) -> None:
@@ -503,6 +596,38 @@ class Pose2DVariable(Variable):
         ...
     def theta(self) -> float:
         ...
+class PoseKinematicState:
+    pose: PoseVariable
+    vel: GenericVariable
+    @staticmethod
+    def create(graph: FactorGraph, time: typing.SupportsFloat, pos_init: typing.Annotated[numpy.typing.ArrayLike, numpy.float64, "[3, 1]"], dcm_CW_init: typing.Annotated[numpy.typing.ArrayLike, numpy.float64, "[3, 3]"], vel_init: typing.Annotated[numpy.typing.ArrayLike, numpy.float64, "[3, 1]"] | None = None, accel: typing.Annotated[numpy.typing.ArrayLike, numpy.float64, "[3, 1]"] | None = None, angular_velocity: typing.Annotated[numpy.typing.ArrayLike, numpy.float64, "[3, 1]"] | None = None) -> PoseKinematicState:
+        ...
+    def __init__(self) -> None:
+        ...
+    def predict_dcm_CW(self, dt: typing.SupportsFloat) -> typing.Annotated[numpy.typing.NDArray[numpy.float64], "[3, 3]"]:
+        ...
+    def predict_pos(self, dt: typing.SupportsFloat) -> typing.Annotated[numpy.typing.NDArray[numpy.float64], "[3, 1]"]:
+        ...
+    def predict_vel(self, dt: typing.SupportsFloat) -> typing.Annotated[numpy.typing.NDArray[numpy.float64], "[3, 1]"]:
+        ...
+    @property
+    def accel(self) -> typing.Annotated[numpy.typing.NDArray[numpy.float64], "[3, 1]"] | None:
+        ...
+    @accel.setter
+    def accel(self, arg0: typing.Annotated[numpy.typing.ArrayLike, numpy.float64, "[3, 1]"] | None) -> None:
+        ...
+    @property
+    def angular_velocity(self) -> typing.Annotated[numpy.typing.NDArray[numpy.float64], "[3, 1]"] | None:
+        ...
+    @angular_velocity.setter
+    def angular_velocity(self, arg0: typing.Annotated[numpy.typing.ArrayLike, numpy.float64, "[3, 1]"] | None) -> None:
+        ...
+    @property
+    def time(self) -> float:
+        ...
+    @time.setter
+    def time(self, arg0: typing.SupportsFloat) -> None:
+        ...
 class PoseOrientationBetweenFactor(Factor):
     def __init__(self, id: typing.SupportsInt, pose1: PoseVariable, pose2: PoseVariable, calibration_rotation_12: RotationVariable, angle_sigma: typing.SupportsFloat = 1.0) -> None:
         """
@@ -539,6 +664,37 @@ class PoseVariable(Variable):
     def pos_W(self) -> typing.Annotated[numpy.typing.NDArray[numpy.float64], "[3, 1]"]:
         ...
     def rot_CW(self) -> typing.Annotated[numpy.typing.NDArray[numpy.float64], "[3, 1]"]:
+        ...
+class PositionKinematicState:
+    pos: PositionVariable
+    vel: GenericVariable
+    @staticmethod
+    def create(graph: FactorGraph, time: typing.SupportsFloat, pos_init: typing.Annotated[numpy.typing.ArrayLike, numpy.float64, "[3, 1]"], vel_init: typing.Annotated[numpy.typing.ArrayLike, numpy.float64, "[3, 1]"] | None = None, accel: typing.Annotated[numpy.typing.ArrayLike, numpy.float64, "[3, 1]"] | None = None) -> PositionKinematicState:
+        ...
+    def __init__(self) -> None:
+        ...
+    def predict_pos(self, dt: typing.SupportsFloat) -> typing.Annotated[numpy.typing.NDArray[numpy.float64], "[3, 1]"]:
+        ...
+    def predict_vel(self, dt: typing.SupportsFloat) -> typing.Annotated[numpy.typing.NDArray[numpy.float64], "[3, 1]"]:
+        ...
+    @property
+    def accel(self) -> typing.Annotated[numpy.typing.NDArray[numpy.float64], "[3, 1]"] | None:
+        ...
+    @accel.setter
+    def accel(self, arg0: typing.Annotated[numpy.typing.ArrayLike, numpy.float64, "[3, 1]"] | None) -> None:
+        ...
+    @property
+    def time(self) -> float:
+        ...
+    @time.setter
+    def time(self, arg0: typing.SupportsFloat) -> None:
+        ...
+class PositionVariable(Variable):
+    def __init__(self, id: typing.SupportsInt, pos_W_init: typing.Annotated[numpy.typing.ArrayLike, numpy.float64, "[3, 1]"]) -> None:
+        """
+        Create a PositionVariable with 3D position
+        """
+    def pos_W(self) -> typing.Annotated[numpy.typing.NDArray[numpy.float64], "[3, 1]"]:
         ...
 class RangeBearingFactor2D(Factor):
     def __init__(self, id: typing.SupportsInt, pose_var: Pose2DVariable, landmark_var: Variable, range_obs: typing.SupportsFloat, bearing_angle_obs: typing.SupportsFloat, range_sigma: typing.SupportsFloat = 1.0, bearing_sigma: typing.SupportsFloat = 1.0) -> None:
@@ -587,6 +743,15 @@ class SparseOptimizer:
         ...
     def setup(self, arg0: FactorGraph, arg1: OptimizerSettings) -> None:
         ...
+class TrapezoidalIntegrationFactor(Factor):
+    def __init__(self, id: typing.SupportsInt, var_1: Variable, var_2: Variable, vel_1: Variable, vel_2: Variable, dt: typing.SupportsFloat, sigma: typing.SupportsFloat = 1.0, initial_index: typing.SupportsInt = 0) -> None:
+        """
+        Create a TrapezoidalIntegrationFactor
+        """
+    def dt(self) -> float:
+        ...
+    def initial_index(self) -> int:
+        ...
 class Variable:
     """
     """
@@ -618,7 +783,7 @@ class VariableType:
     
       pose
     
-      landmark
+      position
     
       inverse_range_landmark
     
@@ -634,11 +799,11 @@ class VariableType:
     extrinsic_rotation: typing.ClassVar[VariableType]  # value = <VariableType.extrinsic_rotation: 4>
     generic: typing.ClassVar[VariableType]  # value = <VariableType.generic: 5>
     inverse_range_landmark: typing.ClassVar[VariableType]  # value = <VariableType.inverse_range_landmark: 3>
-    position: typing.ClassVar[VariableType]  # value = <VariableType.position: 2>
     none: typing.ClassVar[VariableType]  # value = <VariableType.none: 0>
     plane: typing.ClassVar[VariableType]  # value = <VariableType.plane: 6>
     pose: typing.ClassVar[VariableType]  # value = <VariableType.pose: 1>
     pose_2d: typing.ClassVar[VariableType]  # value = <VariableType.pose_2d: 7>
+    position: typing.ClassVar[VariableType]  # value = <VariableType.position: 2>
     def __eq__(self, other: typing.Any) -> bool:
         ...
     def __getstate__(self) -> int:
@@ -673,3 +838,14 @@ def LogMapSO3(R: typing.Annotated[numpy.typing.ArrayLike, numpy.float64, "[3, 3]
     """
     Logarithm map from SO(3) to so(3). Converts a rotation matrix to a rotation vector.
     """
+@typing.overload
+def connect_kinematics(graph: FactorGraph, s1: PositionKinematicState, s2: PositionKinematicState, sigmas: KinematicSigmas) -> list[Factor]:
+    """
+    Wire kinematic transition factors between two PositionKinematicStates
+    """
+@typing.overload
+def connect_kinematics(graph: FactorGraph, s1: PoseKinematicState, s2: PoseKinematicState, sigmas: KinematicSigmas) -> list[Factor]:
+    """
+    Wire kinematic transition factors between two PoseKinematicStates
+    """
+AUTO_ID: int = -1

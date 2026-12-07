@@ -78,8 +78,11 @@ target_sources(factorama
         src/factorama/graph_layout.cpp
         src/factorama/inverse_range_bearing_factor.cpp
         src/factorama/inverse_range_variable.cpp
+        src/factorama/kinematic_state.cpp
+        src/factorama/linear_difference_factor.cpp
         src/factorama/linear_velocity_factor.cpp
         src/factorama/linearizer.cpp
+        src/factorama/orientation_between_factor.cpp
         src/factorama/plane_factor.cpp
         src/factorama/plane_prior_factor.cpp
         src/factorama/pose_2d_between_factor.cpp
@@ -89,6 +92,7 @@ target_sources(factorama
         src/factorama/pose_variable.cpp
         src/factorama/range_bearing_factor_2d.cpp
         src/factorama/sparse_optimizer.cpp
+        src/factorama/trapezoidal_integration_factor.cpp
         src/factorama/pose_between_factors.cpp
         src/factorama/random_utils.cpp
         src/factorama/solver_cache.cpp

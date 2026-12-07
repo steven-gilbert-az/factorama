@@ -21,6 +21,7 @@
 #include "factorama/coordinate_transform_factor.hpp"
 #include "factorama/factor_graph.hpp"
 #include "factorama/sparse_optimizer.hpp"
+#include "factorama/kinematic_state.hpp"
 #include "factorama_test/test_utils.hpp"
 using namespace factorama;
 
@@ -1077,4 +1078,179 @@ TEST_CASE("CoordinateTransformFactor: Integration test with ground truth compari
     REQUIRE(scale_error < 0.1);       // Scale error < 0.1 (3% of gt_scale=3.0)
 
     std::cout << "\n=== Test PASSED ===" << std::endl;
+}
+
+TEST_CASE("Kinematics: irregular-dt trajectory smoothing", "[kinematics][integration]")
+{
+    // Irregular timestamps
+    const std::vector<double> times = {0.0, 0.3, 0.8, 1.0, 1.7, 2.5, 3.0};
+    const size_t N = times.size();
+
+    SECTION("PositionKinematicState ballistic trajectory with known gravity")
+    {
+        const Eigen::Vector3d p0(0.0, 1.0, 2.0);
+        const Eigen::Vector3d v0(4.0, -1.5, 12.0);
+        const Eigen::Vector3d g(0.0, 0.0, -9.81);
+
+        auto graph = std::make_shared<FactorGraph>();
+        std::vector<PositionKinematicState> states;
+        states.reserve(N);
+
+        std::mt19937 rng(42);
+        std::normal_distribution<double> noise(0.0, 0.05);
+
+        for (size_t k = 0; k < N; ++k) {
+            const double t_k = times[k];
+            const Eigen::Vector3d p_gt = p0 + v0 * t_k + 0.5 * g * t_k * t_k;
+            const Eigen::Vector3d p_meas = p_gt + Eigen::Vector3d(noise(rng), noise(rng), noise(rng));
+            // Deliberately poor initial guesses
+            auto s = PositionKinematicState::create(*graph, t_k, p_meas + Eigen::Vector3d(1.0, -1.0, 0.5),
+                                                    Eigen::Vector3d::Zero(), g);
+            graph->emplace_factor<GenericPriorFactor>(s.pos.get(), p_meas, 0.05);
+            states.push_back(s);
+        }
+
+        const auto sigmas = KinematicSigmas::from_accel_noise(0.05);
+        for (size_t k = 1; k < N; ++k) {
+            auto factors = connect_kinematics(*graph, states[k - 1], states[k], sigmas);
+            REQUIRE(factors.size() == 2);
+        }
+
+        graph->finalize_structure();
+        OptimizerSettings settings;
+        settings.method = OptimizerMethod::GaussNewton;
+        SparseOptimizer optimizer;
+        optimizer.setup(graph, settings);
+        optimizer.optimize();
+
+        REQUIRE(optimizer.current_stats_.status == OptimizerStatus::SUCCESS);
+        for (size_t k = 0; k < N; ++k) {
+            const double t_k = times[k];
+            const Eigen::Vector3d p_gt = p0 + v0 * t_k + 0.5 * g * t_k * t_k;
+            const Eigen::Vector3d v_gt = v0 + g * t_k;
+            REQUIRE((states[k].pos->pos_W() - p_gt).norm() < 0.12);
+            REQUIRE((states[k].vel->value() - v_gt).norm() < 0.15);
+        }
+    }
+
+    SECTION("PoseKinematicState ownship with velocity and gyro angular_velocity")
+    {
+        const Eigen::Vector3d p0(0.0, 0.0, 0.0);
+        const Eigen::Vector3d v0(2.0, 0.5, -0.2);
+        const Eigen::Vector3d accel(0.2, -0.1, 0.0);
+        const Eigen::Vector3d omega_C(0.05, -0.1, 0.25);
+
+        auto graph = std::make_shared<FactorGraph>();
+        std::vector<PoseKinematicState> states;
+        states.reserve(N);
+
+        for (size_t k = 0; k < N; ++k) {
+            const double t_k = times[k];
+            const Eigen::Vector3d p_gt = p0 + v0 * t_k + 0.5 * accel * t_k * t_k;
+            const Eigen::Matrix3d R_gt = ExpMapSO3(-omega_C * t_k);
+
+            // Start away from ground truth
+            auto s = PoseKinematicState::create(*graph, t_k, p_gt + Eigen::Vector3d(0.5, -0.4, 0.3),
+                                                ExpMapSO3(Eigen::Vector3d(0.1, -0.1, 0.1)) * R_gt,
+                                                Eigen::Vector3d::Zero(), accel, omega_C);
+            // Anchor only endpoints + middle frame
+            if (k == 0 || k == N / 2 || k == N - 1) {
+                graph->emplace_factor<PosePositionPriorFactor>(s.pose.get(), p_gt, 0.01);
+                graph->emplace_factor<PoseOrientationPriorFactor>(s.pose.get(), R_gt, 0.005);
+            }
+            states.push_back(s);
+        }
+
+        const auto sigmas = KinematicSigmas::from_accel_noise(0.02, 0.01);
+        for (size_t k = 1; k < N; ++k) {
+            auto factors = connect_kinematics(*graph, states[k - 1], states[k], sigmas);
+            REQUIRE(factors.size() == 3);
+        }
+
+        graph->finalize_structure();
+        OptimizerSettings settings;
+        settings.method = OptimizerMethod::LevenbergMarquardt;
+        SparseOptimizer optimizer;
+        optimizer.setup(graph, settings);
+        optimizer.optimize();
+
+        REQUIRE(optimizer.current_stats_.status == OptimizerStatus::SUCCESS);
+        for (size_t k = 0; k < N; ++k) {
+            const double t_k = times[k];
+            const Eigen::Vector3d p_gt = p0 + v0 * t_k + 0.5 * accel * t_k * t_k;
+            const Eigen::Vector3d v_gt = v0 + accel * t_k;
+            const Eigen::Matrix3d R_gt = ExpMapSO3(-omega_C * t_k);
+            REQUIRE((states[k].pose->pos_W() - p_gt).norm() < 0.05);
+            REQUIRE((states[k].vel->value() - v_gt).norm() < 0.05);
+            REQUIRE(LogMapSO3(states[k].pose->dcm_CW() * R_gt.transpose()).norm() < 0.02);
+        }
+    }
+}
+
+TEST_CASE("Kinematics: Bearings-Only Target Tracking (BOTT) with maneuvering ownship", "[kinematics][integration]")
+{
+    // Target moves at constant velocity in 3D; ownship executes a 2-leg maneuver so range is observable.
+    const Eigen::Vector3d target_p0(30.0, 10.0, 5.0);
+    const Eigen::Vector3d target_vel(-1.5, 2.0, 0.3);
+
+    const int N = 12;
+    const double dt = 0.5;
+
+    auto graph = std::make_shared<FactorGraph>();
+    std::vector<std::shared_ptr<PoseVariable>> ownship_poses;
+    std::vector<PositionKinematicState> target_states;
+
+    for (int k = 0; k < N; ++k) {
+        const double t_k = k * dt;
+
+        // Ownship maneuvers across X/Y/Z to guarantee full 3D range observability
+        Eigen::Vector3d own_pos;
+        if (k < N / 2) {
+            own_pos = Eigen::Vector3d(0.0, 3.0 * t_k, 0.5 * t_k);
+        } else {
+            const double t_turn = (N / 2) * dt;
+            const double dt2 = t_k - t_turn;
+            own_pos = Eigen::Vector3d(4.0 * dt2, 3.0 * t_turn - 1.5 * dt2, 0.5 * t_turn - 0.8 * dt2);
+        }
+        const Eigen::Matrix3d own_dcm_CW = ExpMapSO3(Eigen::Vector3d(0.05 * k, -0.04 * k, 0.03 * k));
+
+        auto own_pose = graph->emplace_variable<PoseVariable>(own_pos, own_dcm_CW);
+        own_pose->set_constant(true);
+        ownship_poses.push_back(own_pose);
+
+        const Eigen::Vector3d target_gt = target_p0 + target_vel * t_k;
+        const Eigen::Vector3d bearing_C = (own_dcm_CW * (target_gt - own_pos)).normalized();
+
+        // Initialize target ~40% too close with wrong initial velocity
+        const Eigen::Vector3d bad_init_pos = own_pos + 0.6 * (target_gt - own_pos) + Eigen::Vector3d(1.0, -1.0, 0.5);
+        auto target_s = PositionKinematicState::create(*graph, t_k, bad_init_pos, Eigen::Vector3d::Zero());
+        target_states.push_back(target_s);
+
+        graph->emplace_factor<BearingObservationFactor>(own_pose.get(), target_s.pos.get(), bearing_C, 0.002);
+    }
+
+    // Tight constant-velocity model on the target
+    const auto sigmas = KinematicSigmas::from_accel_noise(1e-3);
+    for (int k = 1; k < N; ++k) {
+        connect_kinematics(*graph, target_states[k - 1], target_states[k], sigmas);
+    }
+
+    graph->finalize_structure();
+    OptimizerSettings settings;
+    settings.method = OptimizerMethod::LevenbergMarquardt;
+    settings.max_num_iterations = 100;
+    settings.step_tolerance = 1e-8;
+    settings.residual_tolerance = 1e-10;
+
+    SparseOptimizer optimizer;
+    optimizer.setup(graph, settings);
+    optimizer.optimize();
+
+    REQUIRE(optimizer.current_stats_.status == OptimizerStatus::SUCCESS);
+    for (int k = 0; k < N; ++k) {
+        const double t_k = k * dt;
+        const Eigen::Vector3d target_gt = target_p0 + target_vel * t_k;
+        REQUIRE((target_states[k].pos->pos_W() - target_gt).norm() < 0.05);
+        REQUIRE((target_states[k].vel->value() - target_vel).norm() < 0.05);
+    }
 }

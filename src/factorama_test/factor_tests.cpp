@@ -25,6 +25,9 @@
 #include "factorama/generic_prior_factor.hpp"
 #include "factorama/inverse_range_bearing_factor.hpp"
 #include "factorama/linear_velocity_factor.hpp"
+#include "factorama/linear_difference_factor.hpp"
+#include "factorama/trapezoidal_integration_factor.hpp"
+#include "factorama/orientation_between_factor.hpp"
 #include "factorama/plane_factor.hpp"
 #include "factorama/plane_prior_factor.hpp"
 #include "factorama/pose_2d_prior_factor.hpp"
@@ -3042,5 +3045,135 @@ TEST_CASE("CoordinateTransformFactor: non-trivial transform")
             REQUIRE(J_analytic[i].cols() == J_numeric[i].cols());
             REQUIRE((J_analytic[i] - J_numeric[i]).norm() < 1e-6);
         }
+    }
+}
+
+
+// =============================================================================
+// Kinematics Factor Tests
+// =============================================================================
+
+TEST_CASE("TrapezoidalIntegrationFactor: residual, Jacobians, and PoseVariable slice", "[kinematics][factor]")
+{
+    // Constant acceleration: p2 = p1 + v1*dt + 0.5*a*dt^2, v2 = v1 + a*dt -> exact zero residual
+    const double dt = 1.4;
+    const Eigen::Vector3d p1(1.0, -2.0, 3.0);
+    const Eigen::Vector3d v1(2.0, 0.5, -1.0);
+    const Eigen::Vector3d a(0.4, -0.8, -9.81);
+    const Eigen::Vector3d v2 = v1 + a * dt;
+    const Eigen::Vector3d p2 = p1 + v1 * dt + 0.5 * a * dt * dt;
+
+    auto pos1 = std::make_shared<PositionVariable>(0, p1);
+    auto pos2 = std::make_shared<PositionVariable>(1, p2);
+    auto vel1 = std::make_shared<GenericVariable>(2, v1);
+    auto vel2 = std::make_shared<GenericVariable>(3, v2);
+
+    TrapezoidalIntegrationFactor exact_factor(10, pos1.get(), pos2.get(), vel1.get(), vel2.get(), dt, 0.25);
+    REQUIRE(exact_factor.compute_residual().norm() < 1e-12);
+
+    // Non-zero residual on 6D PoseVariable with initial_index = 0
+    auto pose1 = std::make_shared<PoseVariable>(4, p1, ExpMapSO3(Eigen::Vector3d(0.2, -0.3, 0.4)));
+    auto pose2 = std::make_shared<PoseVariable>(5, p2 + Eigen::Vector3d(0.3, -0.2, 0.5),
+                                                ExpMapSO3(Eigen::Vector3d(-0.1, 0.5, -0.2)));
+    TrapezoidalIntegrationFactor pose_factor(11, pose1.get(), pose2.get(), vel1.get(), vel2.get(), dt, 0.3, 0);
+
+    std::vector<Eigen::MatrixXd> J_analytic, J_numeric;
+    pose_factor.compute_jacobians(J_analytic);
+    ComputeNumericalJacobians(pose_factor, J_numeric);
+
+    REQUIRE(J_analytic.size() == 4);
+    for (size_t i = 0; i < J_analytic.size(); ++i) {
+        REQUIRE(is_approx_equal(J_analytic[i], J_numeric[i], 1e-6));
+    }
+    // Rotation columns [3..5] must be zero
+    REQUIRE(J_analytic[0].block<3, 3>(0, 3).isZero(1e-12));
+    REQUIRE(J_analytic[1].block<3, 3>(0, 3).isZero(1e-12));
+
+    // Invalid inputs throw
+    REQUIRE_THROWS_AS(TrapezoidalIntegrationFactor(12, pos1.get(), pos1.get(), vel1.get(), vel2.get(), dt, 1.0),
+                      std::invalid_argument);
+    REQUIRE_THROWS_AS(TrapezoidalIntegrationFactor(13, pos1.get(), pos2.get(), vel1.get(), vel2.get(), 0.0, 1.0),
+                      std::invalid_argument);
+    REQUIRE_THROWS_AS(TrapezoidalIntegrationFactor(14, pos1.get(), pos2.get(), vel1.get(), vel2.get(), dt, 0.0),
+                      std::invalid_argument);
+    REQUIRE_THROWS_AS(TrapezoidalIntegrationFactor(15, pos1.get(), pos2.get(), vel1.get(), vel2.get(), dt, 1.0, 1),
+                      std::invalid_argument);
+}
+
+TEST_CASE("LinearDifferenceFactor: analytical vs numerical Jacobians", "[kinematics][factor]")
+{
+    auto pose1 = std::make_shared<PoseVariable>(0, Eigen::Vector3d(1.0, 2.0, 3.0),
+                                                ExpMapSO3(Eigen::Vector3d(0.1, -0.2, 0.3)));
+    auto pose2 = std::make_shared<PoseVariable>(1, Eigen::Vector3d(2.5, 1.0, 4.5),
+                                                ExpMapSO3(Eigen::Vector3d(-0.3, 0.1, 0.2)));
+
+    // Explicit delta on PoseVariable position slice [0..2]
+    Eigen::Vector3d delta(0.5, -0.25, 1.0);
+    LinearDifferenceFactor delta_factor(0, pose1.get(), pose2.get(), delta, 0.4, 0);
+
+    std::vector<Eigen::MatrixXd> J_analytic, J_numeric;
+    delta_factor.compute_jacobians(J_analytic);
+    ComputeNumericalJacobians(delta_factor, J_numeric);
+    for (size_t i = 0; i < J_analytic.size(); ++i) {
+        REQUIRE(is_approx_equal(J_analytic[i], J_numeric[i], 1e-6));
+    }
+
+    // Zero-delta smoothness overload
+    LinearDifferenceFactor smooth_factor(1, pose1.get(), pose2.get(), 0.5, 0, 3);
+    REQUIRE(is_approx_equal(smooth_factor.compute_residual(),
+                            (1.0 / 0.5) * (pose2->pos_W() - pose1->pos_W()), 1e-12));
+
+    REQUIRE_THROWS_AS(LinearDifferenceFactor(2, pose1.get(), pose1.get(), delta, 1.0), std::invalid_argument);
+    REQUIRE_THROWS_AS(LinearDifferenceFactor(3, pose1.get(), pose2.get(), delta, -1.0), std::invalid_argument);
+}
+
+TEST_CASE("OrientationBetweenFactor: PoseVariable and RotationVariable Jacobians", "[kinematics][factor]")
+{
+    const Eigen::Matrix3d R1 = ExpMapSO3(Eigen::Vector3d(0.3, -0.4, 0.2));
+    const Eigen::Vector3d omega_C(0.15, -0.25, 0.4);
+    const double dt = 0.8;
+    const Eigen::Matrix3d dcm_21_expected = ExpMapSO3(-omega_C * dt);
+    const Eigen::Matrix3d R2_exact = dcm_21_expected * R1;
+    const Eigen::Matrix3d R2_perturbed = ExpMapSO3(Eigen::Vector3d(0.08, -0.05, 0.12)) * R2_exact;
+
+    SECTION("PoseVariable")
+    {
+        auto p1 = std::make_shared<PoseVariable>(0, Eigen::Vector3d(1, 2, 3), R1);
+        auto p2_exact = std::make_shared<PoseVariable>(1, Eigen::Vector3d(4, 5, 6), R2_exact);
+        OrientationBetweenFactor exact_factor(0, p1.get(), p2_exact.get(), dcm_21_expected, 0.2);
+        REQUIRE(exact_factor.compute_residual().norm() < 1e-12);
+
+        auto p2 = std::make_shared<PoseVariable>(2, Eigen::Vector3d(4, 5, 6), R2_perturbed);
+        OrientationBetweenFactor factor(1, p1.get(), p2.get(), dcm_21_expected, 0.2);
+
+        std::vector<Eigen::MatrixXd> J_analytic, J_numeric;
+        factor.compute_jacobians(J_analytic);
+        ComputeNumericalJacobians(factor, J_numeric);
+        for (size_t i = 0; i < J_analytic.size(); ++i) {
+            REQUIRE(is_approx_equal(J_analytic[i], J_numeric[i], 1e-5));
+        }
+        REQUIRE(J_analytic[0].block<3, 3>(0, 0).isZero(1e-12));
+        REQUIRE(J_analytic[1].block<3, 3>(0, 0).isZero(1e-12));
+    }
+
+    SECTION("RotationVariable")
+    {
+        auto r1 = std::make_shared<RotationVariable>(0, R1);
+        auto r2 = std::make_shared<RotationVariable>(1, R2_perturbed);
+        OrientationBetweenFactor factor(0, r1.get(), r2.get(), dcm_21_expected, 0.3);
+
+        std::vector<Eigen::MatrixXd> J_analytic, J_numeric;
+        factor.compute_jacobians(J_analytic);
+        ComputeNumericalJacobians(factor, J_numeric);
+        for (size_t i = 0; i < J_analytic.size(); ++i) {
+            REQUIRE(is_approx_equal(J_analytic[i], J_numeric[i], 1e-5));
+        }
+    }
+
+    SECTION("Rejects non-orientation variables")
+    {
+        auto pos1 = std::make_shared<PositionVariable>(0, Eigen::Vector3d::Zero());
+        auto pos2 = std::make_shared<PositionVariable>(1, Eigen::Vector3d::UnitX());
+        REQUIRE_THROWS_AS(OrientationBetweenFactor(0, pos1.get(), pos2.get()), std::invalid_argument);
     }
 }
