@@ -140,7 +140,13 @@ namespace factorama
         /**
          * @brief Print covariance matrices for all variables in the graph
          */
-        void print_all_covariances();
+        void print_all_covariances(std::ostream& os = std::cout);
+
+        /**
+         * @brief Set output stream for verbose optimizer logs (nullptr disables logging)
+         */
+        void set_logger(std::ostream *log_stream) { log_stream_ = log_stream; }
+        std::ostream *logger() const { return log_stream_; }
 
         /**
          * @brief Get current optimizer settings
@@ -159,6 +165,9 @@ namespace factorama
         OptimizerStats current_stats_;
 
     private:
+        bool should_log() const { return settings_.verbose && log_stream_ != nullptr; }
+        std::ostream *log_stream_ = &std::cout;
+
         // ---- Core Settings and Graph ----
         OptimizerSettings settings_;
         std::shared_ptr<FactorGraph> graph_;

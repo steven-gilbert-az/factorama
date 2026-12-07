@@ -1,3 +1,4 @@
+#include <sstream>
 #include <catch2/catch_test_macros.hpp>
 #include <cmath>
 #include "factorama/sparse_optimizer.hpp"
@@ -241,4 +242,39 @@ TEST_CASE("Huber kernel limits the influence of an outlier", "[optimizer][kernel
         REQUIRE_THROWS_AS(HuberKernel(0.0), std::invalid_argument);
         REQUIRE_THROWS_AS(HuberKernel(-1.0), std::invalid_argument);
     }
+}
+
+TEST_CASE("SparseOptimizer set_logger and ostream print helpers redirect output", "[optimizer][logging]")
+{
+    auto graph = std::make_shared<FactorGraph>();
+    auto var = graph->emplace_variable<PositionVariable>(Eigen::Vector3d(1.0, -2.0, 0.5));
+    graph->emplace_factor<GenericPriorFactor>(var.get(), Eigen::Vector3d::Zero(), 1.0);
+    graph->finalize_structure();
+
+    std::ostringstream dft_out;
+    REQUIRE(graph->detailed_factor_test(1e-5, true, dft_out));
+    REQUIRE(dft_out.str().find("ALL FACTORS PASSED") != std::string::npos);
+
+    OptimizerSettings settings;
+    settings.method = OptimizerMethod::GaussNewton;
+    settings.verbose = true;
+
+    SparseOptimizer opt;
+    std::ostringstream opt_out;
+    opt.set_logger(&opt_out);
+    opt.setup(graph, settings);
+    opt.optimize();
+
+    REQUIRE(opt.current_stats_.status == OptimizerStatus::SUCCESS);
+    REQUIRE(opt_out.str().find("SparseOptimizer Summary") != std::string::npos);
+
+    std::ostringstream cov_out;
+    opt.print_all_covariances(cov_out);
+    REQUIRE(cov_out.str().find("Printing out all covariances") != std::string::npos);
+
+    // nullptr logger silences output even when verbose == true
+    opt.set_logger(nullptr);
+    opt.setup(graph, settings);
+    opt.optimize();
+    REQUIRE(opt.current_stats_.status == OptimizerStatus::SUCCESS);
 }

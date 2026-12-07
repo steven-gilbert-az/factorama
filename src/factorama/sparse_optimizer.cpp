@@ -70,8 +70,8 @@ namespace factorama
         if (solver_cache_.info() != Eigen::Success) {
             current_stats_.valid = false;
             current_stats_.status = OptimizerStatus::FAILED;
-            if (settings_.verbose) {
-                std::cerr << "[SparseOptimizer] Sparse Cholesky factorization failed.\n";
+            if (should_log()) {
+                *log_stream_ << "[SparseOptimizer] Sparse Cholesky factorization failed.\n";
             }
             return;
         }
@@ -83,8 +83,8 @@ namespace factorama
         if (condition.is_singular()) {
             current_stats_.valid = false;
             current_stats_.status = OptimizerStatus::SINGULAR_HESSIAN;
-            if (settings_.verbose) {
-                std::cerr << "[SparseOptimizer] Hessian is singular (min diagonal = " << condition.min_diag << ")\n";
+            if (should_log()) {
+                *log_stream_ << "[SparseOptimizer] Hessian is singular (min diagonal = " << condition.min_diag << ")\n";
             }
             return;
         }
@@ -93,8 +93,8 @@ namespace factorama
         if (condition.is_ill_conditioned()) {
             current_stats_.valid = false;
             current_stats_.status = OptimizerStatus::ILL_CONDITIONED;
-            if (settings_.verbose) {
-                std::cerr << "[SparseOptimizer] Hessian is ill-conditioned (condition estimate = "
+            if (should_log()) {
+                *log_stream_ << "[SparseOptimizer] Hessian is ill-conditioned (condition estimate = "
                           << condition.condition_estimate() << ")\n";
             }
             return;
@@ -104,8 +104,8 @@ namespace factorama
         if (solver_cache_.info() != Eigen::Success) {
             current_stats_.valid = false;
             current_stats_.status = OptimizerStatus::FAILED;
-            if (settings_.verbose) {
-                std::cerr << "[SparseOptimizer] Failed to solve linear system.\n";
+            if (should_log()) {
+                *log_stream_ << "[SparseOptimizer] Failed to solve linear system.\n";
             }
             return;
         }
@@ -125,22 +125,22 @@ namespace factorama
         current_stats_.current_iteration++;
 
         // Step 6: Optional verbose logging
-        if (settings_.verbose) {
+        if (should_log()) {
             const auto t_end = std::chrono::steady_clock::now();
             auto micros = [](auto duration) {
                 return std::chrono::duration_cast<std::chrono::microseconds>(duration).count();
             };
 
-            std::cout << "\n[SparseGN] Iteration " << current_stats_.current_iteration << " Summary:\n";
-            std::cout << "  Initial residual norm: " << residual1_.norm() << "\n";
-            std::cout << "  Final residual norm:   " << current_stats_.residual_norm << "\n";
-            std::cout << "  Step norm (||dx||):    " << current_stats_.delta_norm << "\n";
-            std::cout << "  chi²:                  " << current_stats_.chi2 << "\n";
+            *log_stream_ << "\n[SparseGN] Iteration " << current_stats_.current_iteration << " Summary:\n";
+            *log_stream_ << "  Initial residual norm: " << residual1_.norm() << "\n";
+            *log_stream_ << "  Final residual norm:   " << current_stats_.residual_norm << "\n";
+            *log_stream_ << "  Step norm (||dx||):    " << current_stats_.delta_norm << "\n";
+            *log_stream_ << "  chi²:                  " << current_stats_.chi2 << "\n";
             const double total_entries = static_cast<double>(J.rows()) * static_cast<double>(J.cols());
             const double density = (total_entries > 0.0) ? (100.0 * J.nonZeros() / total_entries) : 0.0;
-            std::cout << "  J: " << J.rows() << " x " << J.cols() << " | nnz = " << J.nonZeros()
+            *log_stream_ << "  J: " << J.rows() << " x " << J.cols() << " | nnz = " << J.nonZeros()
                       << " | density = " << density << " %\n";
-            std::cout << "  Total time:            " << micros(t_end - t_start) << " us\n";
+            *log_stream_ << "  Total time:            " << micros(t_end - t_start) << " us\n";
         }
 
         // residual2_ belongs to the new state, so use it as the next step's starting residual
@@ -200,28 +200,28 @@ namespace factorama
             return;
         }
 
-        if (settings_.verbose) {
-            std::cout << "\n=== SparseOptimizer Starting ===\n";
-            std::cout << "Algorithm: "
+        if (should_log()) {
+            *log_stream_ << "\n=== SparseOptimizer Starting ===\n";
+            *log_stream_ << "Algorithm: "
                       << (settings_.method == OptimizerMethod::GaussNewton ? "Gauss-Newton" : "Levenberg-Marquardt")
                       << "\n";
-            std::cout << "Max iterations: " << settings_.max_num_iterations << "\n";
-            std::cout << "Initial residual norm: " << initial_stats_.residual_norm << "\n";
-            std::cout << "Initial chi²: " << initial_stats_.chi2 << "\n";
-            std::cout << "Step tolerance: " << settings_.step_tolerance << "\n";
-            std::cout << "Residual tolerance: " << settings_.residual_tolerance << "\n";
-            std::cout << "Learning rate: " << settings_.learning_rate << "\n";
-            std::cout << "=================================\n";
+            *log_stream_ << "Max iterations: " << settings_.max_num_iterations << "\n";
+            *log_stream_ << "Initial residual norm: " << initial_stats_.residual_norm << "\n";
+            *log_stream_ << "Initial chi²: " << initial_stats_.chi2 << "\n";
+            *log_stream_ << "Step tolerance: " << settings_.step_tolerance << "\n";
+            *log_stream_ << "Residual tolerance: " << settings_.residual_tolerance << "\n";
+            *log_stream_ << "Learning rate: " << settings_.learning_rate << "\n";
+            *log_stream_ << "=================================\n";
         }
 
         auto start_time = std::chrono::high_resolution_clock::now();
 
         // Main optimization loop (following SPARSE METHOD 2 pattern)
         for (size_t i = 0; i < settings_.max_num_iterations; ++i) {
-            bool verbose_iteration = settings_.verbose && (i < 2 || i == settings_.max_num_iterations - 1);
+            bool verbose_iteration = should_log() && (i < 2 || i == settings_.max_num_iterations - 1);
 
             if (verbose_iteration) {
-                std::cout << "\n#### Iteration " << i << " ####\n";
+                *log_stream_ << "\n#### Iteration " << i << " ####\n";
             }
 
             // Store previous stats for convergence checking
@@ -235,7 +235,9 @@ namespace factorama
                     single_step_levenberg_marquardt();
                 }
             } catch (const std::exception& e) {
-                std::cerr << "[SparseOptimizer] Error in iteration " << i << ": " << e.what() << std::endl;
+                if (should_log()) {
+                    *log_stream_ << "[SparseOptimizer] Error in iteration " << i << ": " << e.what() << std::endl;
+                }
                 current_stats_.valid = false;
                 current_stats_.status = OptimizerStatus::FAILED;
                 break;
@@ -245,8 +247,8 @@ namespace factorama
             if (current_stats_.status == OptimizerStatus::SINGULAR_HESSIAN ||
                 current_stats_.status == OptimizerStatus::ILL_CONDITIONED ||
                 current_stats_.status == OptimizerStatus::FAILED) {
-                if (settings_.verbose) {
-                    std::cout << "[SparseOptimizer] Stopping optimization due to error status.\n";
+                if (should_log()) {
+                    *log_stream_ << "[SparseOptimizer] Stopping optimization due to error status.\n";
                 }
                 break;
             }
@@ -254,8 +256,8 @@ namespace factorama
             if (!settings_.force_all_iterations) {
                 // Check convergence based on step norm
                 if (current_stats_.delta_norm < settings_.step_tolerance) {
-                    if (settings_.verbose) {
-                        std::cout << "[SparseOptimizer] Converged: Step norm (" << current_stats_.delta_norm
+                    if (should_log()) {
+                        *log_stream_ << "[SparseOptimizer] Converged: Step norm (" << current_stats_.delta_norm
                                   << ") below tolerance (" << settings_.step_tolerance << ")\n";
                     }
                     current_stats_.status = OptimizerStatus::SUCCESS;
@@ -270,8 +272,8 @@ namespace factorama
 
                 if (residual_improvement < 0.0) {
                     // TODO: revert the update if the residual went up
-                    if (settings_.verbose) {
-                        std::cout << "[SparseOptimizer] Aborted: residual went up - residual improvement: "
+                    if (should_log()) {
+                        *log_stream_ << "[SparseOptimizer] Aborted: residual went up - residual improvement: "
                                   << residual_improvement << std::endl;
                     }
                     // Check if we've diverged beyond the initial state
@@ -282,8 +284,8 @@ namespace factorama
                     }
                     break;
                 } else if (residual_improvement < settings_.residual_tolerance) {
-                    if (settings_.verbose) {
-                        std::cout << "[SparseOptimizer] Converged: Residual improvement (" << residual_improvement
+                    if (should_log()) {
+                        *log_stream_ << "[SparseOptimizer] Converged: Residual improvement (" << residual_improvement
                                   << ") below tolerance (" << settings_.residual_tolerance << ")\n";
                     }
                     current_stats_.status = OptimizerStatus::SUCCESS;
@@ -292,8 +294,8 @@ namespace factorama
 
                 // Check for divergence
                 if (current_cost_norm > 10.0 * initial_cost_norm) {
-                    if (settings_.verbose) {
-                        std::cout << "[SparseOptimizer] Diverged: Residual norm too large ("
+                    if (should_log()) {
+                        *log_stream_ << "[SparseOptimizer] Diverged: Residual norm too large ("
                                   << current_cost_norm << " > 10 * " << initial_cost_norm
                                   << ")\n";
                     }
@@ -312,7 +314,7 @@ namespace factorama
             current_stats_.status = OptimizerStatus::SUCCESS;
         }
 
-        if (settings_.verbose) {
+        if (should_log()) {
             std::vector<std::string> timer_names = {"residual", "jacobian", "hessian", "solve", "update_vars"};
 
             std::vector<double> timer_vals = {residual_stopwatch_.elapsed(), jacobian_stopwatch_.elapsed(),
@@ -320,27 +322,27 @@ namespace factorama
                                               update_vars_stopwatch_.elapsed()};
 
 
-            std::cout << "\n=== SparseOptimizer Summary ===\n";
-            std::cout << "Total iterations: " << current_stats_.current_iteration << "\n";
-            std::cout << "Final residual norm: " << current_stats_.residual_norm << "\n";
-            std::cout << "Final chi²: " << current_stats_.chi2 << "\n";
-            std::cout << "Final step norm: " << current_stats_.delta_norm << "\n";
-            std::cout << "Residual improvement: " << (initial_stats_.residual_norm - current_stats_.residual_norm)
+            *log_stream_ << "\n=== SparseOptimizer Summary ===\n";
+            *log_stream_ << "Total iterations: " << current_stats_.current_iteration << "\n";
+            *log_stream_ << "Final residual norm: " << current_stats_.residual_norm << "\n";
+            *log_stream_ << "Final chi²: " << current_stats_.chi2 << "\n";
+            *log_stream_ << "Final step norm: " << current_stats_.delta_norm << "\n";
+            *log_stream_ << "Residual improvement: " << (initial_stats_.residual_norm - current_stats_.residual_norm)
                       << "\n";
-            std::cout << "Relative improvement: "
+            *log_stream_ << "Relative improvement: "
                       << (initial_stats_.residual_norm > 0
                               ? (initial_stats_.residual_norm - current_stats_.residual_norm) /
                                     initial_stats_.residual_norm * 100.0
                               : 0.0)
                       << " %\n";
-            std::cout << "Total time: " << elapsed_sec.count() << " seconds\n";
-            std::cout << "Detailed times:" << std::endl;
+            *log_stream_ << "Total time: " << elapsed_sec.count() << " seconds\n";
+            *log_stream_ << "Detailed times:" << std::endl;
             for (size_t i = 0; i < timer_names.size(); i++) {
-                std::cout << "  " << timer_names[i] << ": " << timer_vals[i] * 1e6 << "us" << std::endl;
+                *log_stream_ << "  " << timer_names[i] << ": " << timer_vals[i] * 1e6 << "us" << std::endl;
             }
-            std::cout << "Optimization " << (current_stats_.valid ? "SUCCESS" : "FAILED") << "\n";
-            std::cout << "Status: " << static_cast<int>(current_stats_.status) << "\n";
-            std::cout << "===============================\n";
+            *log_stream_ << "Optimization " << (current_stats_.valid ? "SUCCESS" : "FAILED") << "\n";
+            *log_stream_ << "Status: " << static_cast<int>(current_stats_.status) << "\n";
+            *log_stream_ << "===============================\n";
         }
 
         optimization_complete_ = true;
@@ -413,8 +415,8 @@ namespace factorama
                 // If factorization fails, increase damping and try again
                 current_stats_.damping_parameter *= settings_.lambda_up_factor;
                 lm_attempts++;
-                if (settings_.verbose) {
-                    std::cout << "[LM] Factorization failed, increasing lambda to " << current_stats_.damping_parameter
+                if (should_log()) {
+                    *log_stream_ << "[LM] Factorization failed, increasing lambda to " << current_stats_.damping_parameter
                               << "\n";
                 }
                 continue;
@@ -428,8 +430,8 @@ namespace factorama
                 // Hessian is ill-conditioned, increase damping and try again
                 current_stats_.damping_parameter *= settings_.lambda_up_factor;
                 lm_attempts++;
-                if (settings_.verbose) {
-                    std::cout << "[LM] Hessian is " << (condition.is_singular() ? "singular" : "ill-conditioned")
+                if (should_log()) {
+                    *log_stream_ << "[LM] Hessian is " << (condition.is_singular() ? "singular" : "ill-conditioned")
                               << " (min diag=" << condition.min_diag
                               << ", cond est=" << condition.condition_estimate()
                               << "), increasing lambda to " << current_stats_.damping_parameter << "\n";
@@ -442,8 +444,8 @@ namespace factorama
                 solve_stopwatch_.stop();
                 current_stats_.damping_parameter *= settings_.lambda_up_factor;
                 lm_attempts++;
-                if (settings_.verbose) {
-                    std::cout << "[LM] Solve failed, increasing lambda to " << current_stats_.damping_parameter << "\n";
+                if (should_log()) {
+                    *log_stream_ << "[LM] Solve failed, increasing lambda to " << current_stats_.damping_parameter << "\n";
                 }
                 continue;
             }
@@ -469,8 +471,8 @@ namespace factorama
                 current_stats_.damping_parameter *= settings_.lambda_down_factor;
                 current_stats_.damping_parameter = std::max(current_stats_.damping_parameter, 1e-12);
 
-                if (settings_.verbose) {
-                    std::cout << "[LM] Step accepted, cost: " << current_cost << " -> " << new_cost
+                if (should_log()) {
+                    *log_stream_ << "[LM] Step accepted, cost: " << current_cost << " -> " << new_cost
                               << ", decreasing lambda to " << current_stats_.damping_parameter << "\n";
                 }
             } else {
@@ -485,15 +487,15 @@ namespace factorama
                 current_stats_.damping_parameter = std::min(current_stats_.damping_parameter, settings_.max_lambda);
                 lm_attempts++;
 
-                if (settings_.verbose) {
-                    std::cout << "[LM] Step rejected, cost: " << current_cost << " -> " << new_cost
+                if (should_log()) {
+                    *log_stream_ << "[LM] Step rejected, cost: " << current_cost << " -> " << new_cost
                               << ", increasing lambda to " << current_stats_.damping_parameter << "\n";
                 }
 
                 // If lambda becomes too large, we're stuck
                 if (current_stats_.damping_parameter >= settings_.max_lambda) {
-                    if (settings_.verbose) {
-                        std::cout << "[LM] Lambda too large (" << current_stats_.damping_parameter
+                    if (should_log()) {
+                        *log_stream_ << "[LM] Lambda too large (" << current_stats_.damping_parameter
                                   << " >= " << settings_.max_lambda << "), stopping\n";
                     }
                     break;
@@ -524,8 +526,8 @@ namespace factorama
                 }
             }
 
-            if (settings_.verbose) {
-                std::cout << "[LM] No acceptable step found after " << max_lm_attempts << " attempts\n";
+            if (should_log()) {
+                *log_stream_ << "[LM] No acceptable step found after " << max_lm_attempts << " attempts\n";
             }
             // Set minimal step for convergence detection
             dx = Eigen::VectorXd::Zero(dx.size());
@@ -544,25 +546,25 @@ namespace factorama
         current_stats_.current_iteration++;
 
         // Step 8: Optional verbose logging
-        if (settings_.verbose) {
+        if (should_log()) {
             const auto t_end = std::chrono::steady_clock::now();
             auto micros = [](auto duration) {
                 return std::chrono::duration_cast<std::chrono::microseconds>(duration).count();
             };
 
-            std::cout << "\n[LM] Iteration " << current_stats_.current_iteration << " Summary:\n";
-            std::cout << "  Initial residual norm: " << residual1_.norm() << "\n";
-            std::cout << "  Final residual norm:   " << current_stats_.residual_norm << "\n";
-            std::cout << "  Step norm (||dx||):    " << current_stats_.delta_norm << "\n";
-            std::cout << "  chi²:                  " << current_stats_.chi2 << "\n";
-            std::cout << "  Damping (λ):           " << current_stats_.damping_parameter << "\n";
-            std::cout << "  LM attempts:           " << lm_attempts + 1 << "\n";
-            std::cout << "  Step accepted:         " << (step_accepted ? "YES" : "NO") << "\n";
+            *log_stream_ << "\n[LM] Iteration " << current_stats_.current_iteration << " Summary:\n";
+            *log_stream_ << "  Initial residual norm: " << residual1_.norm() << "\n";
+            *log_stream_ << "  Final residual norm:   " << current_stats_.residual_norm << "\n";
+            *log_stream_ << "  Step norm (||dx||):    " << current_stats_.delta_norm << "\n";
+            *log_stream_ << "  chi²:                  " << current_stats_.chi2 << "\n";
+            *log_stream_ << "  Damping (λ):           " << current_stats_.damping_parameter << "\n";
+            *log_stream_ << "  LM attempts:           " << lm_attempts + 1 << "\n";
+            *log_stream_ << "  Step accepted:         " << (step_accepted ? "YES" : "NO") << "\n";
             const double total_entries = static_cast<double>(J.rows()) * static_cast<double>(J.cols());
             const double density = (total_entries > 0.0) ? (100.0 * J.nonZeros() / total_entries) : 0.0;
-            std::cout << "  J: " << J.rows() << " x " << J.cols() << " | nnz = " << J.nonZeros()
+            *log_stream_ << "  J: " << J.rows() << " x " << J.cols() << " | nnz = " << J.nonZeros()
                       << " | density = " << density << " %\n";
-            std::cout << "  Total time:            " << micros(t_end - t_start) << " us\n";
+            *log_stream_ << "  Total time:            " << micros(t_end - t_start) << " us\n";
         }
 
         // residual2_ belongs to the accepted state, so it becomes the next step's starting residual
@@ -595,8 +597,8 @@ namespace factorama
         solver_cache_.update(cached_hessian_, graph_->structure_revision());
 
         if (solver_cache_.info() != Eigen::Success) {
-            if (settings_.verbose) {
-                std::cerr << "[SparseOptimizer] Sparse Cholesky factorization failed for covariance estimation.\n";
+            if (should_log()) {
+                *log_stream_ << "[SparseOptimizer] Sparse Cholesky factorization failed for covariance estimation.\n";
             }
             return;
         }
@@ -605,8 +607,8 @@ namespace factorama
         const HessianCondition condition = assess_hessian_condition(solver_cache_.vectorD());
 
         if (!condition.is_usable()) {
-            if (settings_.verbose) {
-                std::cerr << "[SparseOptimizer] Hessian is " << (condition.is_singular() ? "singular" : "ill-conditioned")
+            if (should_log()) {
+                *log_stream_ << "[SparseOptimizer] Hessian is " << (condition.is_singular() ? "singular" : "ill-conditioned")
                           << " (min diag=" << condition.min_diag
                           << ", cond est=" << condition.condition_estimate()
                           << ") - covariance estimation may be unreliable.\n";
@@ -616,14 +618,14 @@ namespace factorama
 
         cached_hessian_valid_for_covariance_est_ = true;
 
-        if (settings_.verbose) {
+        if (should_log()) {
 
             const auto t_end = std::chrono::steady_clock::now();
             auto micros = [](auto duration) {
                 return std::chrono::duration_cast<std::chrono::microseconds>(duration).count();
             };
-            std::cout << "estimate covariance" << std::endl;
-            std::cout << "  Total time:            " << micros(t_end - t_start) << " us\n";
+            *log_stream_ << "estimate covariance" << std::endl;
+            *log_stream_ << "  Total time:            " << micros(t_end - t_start) << " us\n";
         }
     }
 
@@ -631,29 +633,29 @@ namespace factorama
     {
         covariance_valid = false;
         if (variable == nullptr) {
-            if (settings_.verbose) {
-                std::cerr << "get covariance got an empty variable" << std::endl;
+            if (should_log()) {
+                *log_stream_ << "get covariance got an empty variable" << std::endl;
             }
             return Eigen::MatrixXd();
         }
 
         if (variable->is_constant() || variable->size() == 0) {
-            if (settings_.verbose) {
-                std::cerr << "cannot get a covariance from a constant variable or one with no size" << std::endl;
+            if (should_log()) {
+                *log_stream_ << "cannot get a covariance from a constant variable or one with no size" << std::endl;
             }
             return Eigen::MatrixXd();
         }
 
         if (!optimization_complete_) {
-            if (settings_.verbose) {
-                std::cerr << "optimization was not complete prior to est" << std::endl;
+            if (should_log()) {
+                *log_stream_ << "optimization was not complete prior to est" << std::endl;
             }
             return Eigen::MatrixXd();
         }
 
         if (!cached_hessian_valid_for_covariance_est_ || cached_hessian_.rows() == 0 || cached_hessian_.cols() == 0) {
-            if (settings_.verbose) {
-                std::cerr << "cached hessian was invalid" << std::endl;
+            if (should_log()) {
+                *log_stream_ << "cached hessian was invalid" << std::endl;
             }
             return Eigen::MatrixXd();
         }
@@ -664,8 +666,8 @@ namespace factorama
         auto placement = graph_->variable_placement(var_id, var_valid);
 
         if (!var_valid) {
-            if (settings_.verbose) {
-                std::cerr << "variable placement not found" << std::endl;
+            if (should_log()) {
+                *log_stream_ << "variable placement not found" << std::endl;
             }
             return Eigen::MatrixXd();
         }
@@ -681,8 +683,8 @@ namespace factorama
         Eigen::MatrixXd X = solver_cache_.solve(B);
 
         if (solver_cache_.info() != Eigen::Success) {
-            if (settings_.verbose) {
-                std::cerr << "get covariance for variable " + variable->name() + ", solve failed" << std::endl;
+            if (should_log()) {
+                *log_stream_ << "get covariance for variable " + variable->name() + ", solve failed" << std::endl;
             }
             return Eigen::MatrixXd();
         }
@@ -707,27 +709,27 @@ namespace factorama
         return P;
     }
 
-    void SparseOptimizer::print_all_covariances()
+    void SparseOptimizer::print_all_covariances(std::ostream& os)
     {
         if (!cached_hessian_valid_for_covariance_est_) {
             prepare_to_estimate_covariances();
         }
 
-        std::cout << "\n\nPrinting out all covariances for the factor graph" << std::endl;
+        os << "\n\nPrinting out all covariances for the factor graph" << std::endl;
 
         for (auto var : graph_->get_all_variables()) {
-            std::cout << "variable: " + var->name() << std::endl;
+            os << "variable: " + var->name() << std::endl;
             if (var->is_constant()) {
-                std::cout << "constant" << std::endl;
+                os << "constant" << std::endl;
                 continue;
             }
             bool cov_valid;
             auto cov = estimate_covariance(var.get(), cov_valid);
 
             if (cov_valid) {
-                std::cout << cov << std::endl;
+                os << cov << std::endl;
             } else {
-                std::cout << "invalid" << std::endl;
+                os << "invalid" << std::endl;
             }
         }
     }

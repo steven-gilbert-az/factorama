@@ -266,8 +266,8 @@ namespace factorama
                 bool var_valid = false;
                 auto var_placement = variable_placement(var->id(), var_valid);
                 if (!var_valid) {
-                    std::cerr << "var id: " << var->id() << "not found" << std::endl;
-                    continue;
+                    throw std::runtime_error("FactorGraph: variable placement not found for variable " +
+                                             var->name() + " (ID " + std::to_string(var->id()) + ")");
                 }
                 int col_offset = var_placement.index;
 
@@ -391,15 +391,15 @@ namespace factorama
         }
     }
 
-    bool FactorGraph::detailed_factor_test(double jacobian_tol, bool verbose)
+    bool FactorGraph::detailed_factor_test(double jacobian_tol, bool verbose, std::ostream& os)
     {
         if (!structure_finalized_) {
             throw std::runtime_error("detailed_factor_test: must call finalize_structure() first");
         }
 
         if (verbose) {
-            std::cout << "\n=== DETAILED FACTOR TEST ===" << std::endl;
-            std::cout << "Testing " << factors_.size() << " factors with tolerance " << jacobian_tol << std::endl;
+            os << "\n=== DETAILED FACTOR TEST ===" << std::endl;
+            os << "Testing " << factors_.size() << " factors with tolerance " << jacobian_tol << std::endl;
         }
 
         int num_passed = 0;
@@ -419,9 +419,9 @@ namespace factorama
             // Compare sizes
             if (J_analytic.size() != J_numeric.size()) {
                 if (verbose) {
-                    std::cout << "\n--- Factor " << factor_idx << " (" << factor->name() << ", ID=" << factor->id()
+                    os << "\n--- Factor " << factor_idx << " (" << factor->name() << ", ID=" << factor->id()
                               << ") ---" << std::endl;
-                    std::cout << "FAIL: Jacobian count mismatch - analytical: " << J_analytic.size()
+                    os << "FAIL: Jacobian count mismatch - analytical: " << J_analytic.size()
                               << ", numerical: " << J_numeric.size() << std::endl;
                 }
                 num_failed++;
@@ -443,10 +443,10 @@ namespace factorama
                     } else {
                         if (verbose) {
                             if (factor_passed) {
-                                std::cout << "\n--- Factor " << factor_idx << " (" << factor->name()
+                                os << "\n--- Factor " << factor_idx << " (" << factor->name()
                                           << ", ID=" << factor->id() << ") ---" << std::endl;
                             }
-                            std::cout << "  FAIL: Variable " << var_idx << " (" << var->name() << ", ID=" << var->id()
+                            os << "  FAIL: Variable " << var_idx << " (" << var->name() << ", ID=" << var->id()
                                       << ") - constant but jacobians not empty" << std::endl;
                         }
                         factor_passed = false;
@@ -458,13 +458,13 @@ namespace factorama
                 if (J_a.rows() != J_n.rows() || J_a.cols() != J_n.cols()) {
                     if (verbose) {
                         if (factor_passed) {
-                            std::cout << "\n--- Factor " << factor_idx << " (" << factor->name()
+                            os << "\n--- Factor " << factor_idx << " (" << factor->name()
                                       << ", ID=" << factor->id() << ") ---" << std::endl;
                         }
-                        std::cout << "  FAIL: Variable " << var_idx << " (" << var->name() << ", ID=" << var->id()
+                        os << "  FAIL: Variable " << var_idx << " (" << var->name() << ", ID=" << var->id()
                                   << ") - dimension mismatch" << std::endl;
-                        std::cout << "     Analytical: " << J_a.rows() << "x" << J_a.cols() << std::endl;
-                        std::cout << "     Numerical:  " << J_n.rows() << "x" << J_n.cols() << std::endl;
+                        os << "     Analytical: " << J_a.rows() << "x" << J_a.cols() << std::endl;
+                        os << "     Numerical:  " << J_n.rows() << "x" << J_n.cols() << std::endl;
                     }
                     factor_passed = false;
                     continue;
@@ -484,21 +484,21 @@ namespace factorama
                 if (max_error >= scaled_jacobian_tol) {
                     if (verbose) {
                         if (factor_passed) {
-                            std::cout << "\n--- Factor " << factor_idx << " (" << factor->name()
+                            os << "\n--- Factor " << factor_idx << " (" << factor->name()
                                       << ", ID=" << factor->id() << ") ---" << std::endl;
                         }
-                        std::cout << "  FAIL: Variable " << var_idx << " (" << var->name() << ", ID=" << var->id()
+                        os << "  FAIL: Variable " << var_idx << " (" << var->name() << ", ID=" << var->id()
                                   << ") - jacobian comparison FAILED" << std::endl;
 
-                        std::cout << "     Max error: " << max_error << " (scaled tolerance: " << scaled_jacobian_tol
+                        os << "     Max error: " << max_error << " (scaled tolerance: " << scaled_jacobian_tol
                                   << " / original tol: " << jacobian_tol << ")" << std::endl;
-                        std::cout << "     Sum |error|: " << sum_abs_error << std::endl;
+                        os << "     Sum |error|: " << sum_abs_error << std::endl;
 
                         // Print detailed jacobian info
                         Eigen::IOFormat fmt(6, 0, ", ", "\n", "[", "]");
-                        std::cout << "     Numerical jacobian:\n" << J_n.format(fmt) << std::endl;
-                        std::cout << "     Analytical jacobian:\n" << J_a.format(fmt) << std::endl;
-                        std::cout << "     Diff (numerical - analytical):\n" << diff.format(fmt) << std::endl;
+                        os << "     Numerical jacobian:\n" << J_n.format(fmt) << std::endl;
+                        os << "     Analytical jacobian:\n" << J_a.format(fmt) << std::endl;
+                        os << "     Diff (numerical - analytical):\n" << diff.format(fmt) << std::endl;
                     }
 
                     factor_passed = false;
@@ -513,15 +513,15 @@ namespace factorama
         }
 
         // Print summary
-        std::cout << "\n=== SUMMARY ===" << std::endl;
-        std::cout << "Factors passed: " << num_passed << "/" << factors_.size() << std::endl;
-        std::cout << "Factors failed: " << num_failed << "/" << factors_.size() << std::endl;
+        os << "\n=== SUMMARY ===" << std::endl;
+        os << "Factors passed: " << num_passed << "/" << factors_.size() << std::endl;
+        os << "Factors failed: " << num_failed << "/" << factors_.size() << std::endl;
 
         bool all_passed = (num_failed == 0);
         if (all_passed) {
-            std::cout << "ALL FACTORS PASSED!" << std::endl;
+            os << "ALL FACTORS PASSED!" << std::endl;
         } else {
-            std::cout << num_failed << " factors have jacobian issues" << std::endl;
+            os << num_failed << " factors have jacobian issues" << std::endl;
         }
 
         return all_passed;

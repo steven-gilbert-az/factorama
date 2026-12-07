@@ -45,7 +45,6 @@ namespace factorama
     {
         const double inv_range = inverse_range_value_[0];
         if (!std::isfinite(inv_range) || std::abs(inv_range) < 1e-9) {
-            std::cerr << "inverse range NAN or Zero" << std::endl;
             return Eigen::Vector3d::Constant(std::numeric_limits<double>::quiet_NaN());
         }
         return origin_pos_W_ + (1.0 / inv_range) * bearing_W_;

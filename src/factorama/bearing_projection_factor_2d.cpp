@@ -1,5 +1,4 @@
 #include "factorama/bearing_projection_factor_2d.hpp"
-#include <iostream>
 
 namespace factorama
 {
@@ -58,8 +57,6 @@ namespace factorama
             // Down-weight by returning large residual with effectively zero Jacobian
             result.resize(2);
             result = weight_ * Eigen::Vector2d::Constant(1.0);
-            std::cout << "Warning: BearingProjectionFactor2D depth=" << depth << " <= eps=" << reverse_depth_tolerance_
-                      << ", down-weighting factor" << std::endl;
             return;
         }
 

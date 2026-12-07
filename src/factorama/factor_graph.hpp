@@ -252,7 +252,7 @@ namespace factorama
         // Test all factors to ensure that they seem healthy.
         // will return pass/fail, and will print out detailed
         // diagnostic info
-        bool detailed_factor_test(double jacobian_tol, bool verbose = false);
+        bool detailed_factor_test(double jacobian_tol, bool verbose = false, std::ostream& os = std::cout);
 
     private:
         // Main storage - vector (like an array) and map

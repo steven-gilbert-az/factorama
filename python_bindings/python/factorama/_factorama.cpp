@@ -447,7 +447,10 @@ PYBIND11_MODULE(_factorama, m) {
         .def("robust_cost", &factorama::FactorGraph::robust_cost)
         .def("quadratic_cost", &factorama::FactorGraph::quadratic_cost)
         .def("set_verbose", &factorama::FactorGraph::set_verbose)
-        .def("detailed_factor_test", &factorama::FactorGraph::detailed_factor_test,
+        .def("detailed_factor_test",
+             [](factorama::FactorGraph& graph, double jacobian_tol, bool verbose) {
+                 return graph.detailed_factor_test(jacobian_tol, verbose, std::cout);
+             },
              py::arg("jacobian_tol"), py::arg("verbose") = false);
 
     py::class_<factorama::SparseOptimizer>(m, "SparseOptimizer")
@@ -461,7 +464,8 @@ PYBIND11_MODULE(_factorama, m) {
             return std::make_tuple(result, valid);
         }, "Estimate covariance matrix for a specific variable, returns (matrix, valid)",
            py::arg("variable"))
-        .def("print_all_covariances", &factorama::SparseOptimizer::print_all_covariances)
+        .def("print_all_covariances",
+             [](factorama::SparseOptimizer& optimizer) { optimizer.print_all_covariances(std::cout); })
         .def("settings", &factorama::SparseOptimizer::settings, py::return_value_policy::reference)
         .def_readwrite("initial_stats", &factorama::SparseOptimizer::initial_stats_)
         .def_readwrite("current_stats", &factorama::SparseOptimizer::current_stats_);
