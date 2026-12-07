@@ -5,7 +5,7 @@
 #include "factorama/kernels.hpp"
 #include "factorama/bearing_observation_factor.hpp"
 #include "factorama/generic_prior_factor.hpp"
-#include "factorama/landmark_variable.hpp"
+#include "factorama/position_variable.hpp"
 #include "factorama/pose_variable.hpp"
 #include "factorama_test/test_utils.hpp"
 
@@ -137,7 +137,7 @@ TEST_CASE("SparseOptimizer reuses pattern analysis and re-solves after edits", "
     graph->force_remove_variable(18);
 
     const Eigen::Vector3d new_landmark_truth(15.0, 0.0, 0.0);
-    auto new_landmark = std::make_shared<LandmarkVariable>(100, Eigen::Vector3d(15.0, 1.0, 1.0));
+    auto new_landmark = std::make_shared<PositionVariable>(100, Eigen::Vector3d(15.0, 1.0, 1.0));
     graph->add_variable(new_landmark);
     graph->add_factor(
         std::make_shared<GenericPriorFactor>(200, new_landmark.get(), new_landmark_truth, 0.04));
@@ -168,7 +168,7 @@ TEST_CASE("Huber kernel limits the influence of an outlier", "[optimizer][kernel
 {
     auto make_graph = [](std::shared_ptr<Factor>& outlier_factor) {
         auto graph = std::make_shared<FactorGraph>();
-        auto landmark = std::make_shared<LandmarkVariable>(1, Eigen::Vector3d::Zero());
+        auto landmark = std::make_shared<PositionVariable>(1, Eigen::Vector3d::Zero());
         graph->add_variable(landmark);
 
         for (int i = 0; i < 3; ++i) {

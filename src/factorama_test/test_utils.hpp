@@ -4,7 +4,7 @@
 #include "factorama/factor_graph.hpp"
 #include "factorama/generic_prior_factor.hpp"
 #include "factorama/pose_prior_factors.hpp"
-#include "factorama/landmark_variable.hpp"
+#include "factorama/position_variable.hpp"
 #include "factorama/bearing_observation_factor.hpp"
 #include "factorama/inverse_range_variable.hpp"
 #include "factorama/inverse_range_bearing_factor.hpp"
@@ -118,7 +118,7 @@ namespace factorama
             {-1.0, -1.0, 5.0}, {1.0, -1.0, 5.0}, {-1.0, 1.0, 5.0}, {1.0, 1.0, 5.0}};
 
         for (int i = 0; i < 4; ++i) {
-            auto lm = std::make_shared<LandmarkVariable>(var_num++, landmark_positions[i]);
+            auto lm = std::make_shared<PositionVariable>(var_num++, landmark_positions[i]);
             graph.add_variable(lm);
 
             for (int j = 0; j < 2; ++j) {
@@ -189,7 +189,7 @@ namespace factorama
             auto truth_pose = std::make_shared<PoseVariable>(var_id++, original_cam_pose);
             truth_poses.push_back(truth_pose);
         }
-        std::vector<std::shared_ptr<LandmarkVariable>> landmarks;
+        std::vector<std::shared_ptr<PositionVariable>> landmarks;
 
         for (auto lm_pos : landmark_positions) {
 
@@ -197,7 +197,7 @@ namespace factorama
             if (random_noise) {
                 lm_pos += random_vector3d(noise, rng);
             }
-            auto landmark = std::make_shared<LandmarkVariable>(var_id++, lm_pos);
+            auto landmark = std::make_shared<PositionVariable>(var_id++, lm_pos);
             landmarks.push_back(landmark);
             graph.add_variable(landmark);
             if (prior_factors) {
@@ -489,14 +489,14 @@ namespace factorama
             auto truth_pose = std::make_shared<PoseVariable>(var_id++, original_cam_pose);
             truth_poses.push_back(truth_pose);
         }
-        std::vector<std::shared_ptr<LandmarkVariable>> landmarks;
+        std::vector<std::shared_ptr<PositionVariable>> landmarks;
 
         for (auto lm_pos : landmark_positions) {
             auto original_lm_pos = lm_pos;
             if (random_noise) {
                 lm_pos += random_vector3d(noise, rng);
             }
-            auto landmark = std::make_shared<LandmarkVariable>(var_id++, lm_pos);
+            auto landmark = std::make_shared<PositionVariable>(var_id++, lm_pos);
             landmarks.push_back(landmark);
             graph.add_variable(landmark);
             if (prior_factors) {

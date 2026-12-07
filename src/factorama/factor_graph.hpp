@@ -34,7 +34,7 @@ namespace factorama
 
         /**
          * @brief Add a variable to the factor graph
-         * @param variable Shared pointer to any Variable subclass (PoseVariable, LandmarkVariable, etc.)
+         * @param variable Shared pointer to any Variable subclass (PoseVariable, PositionVariable, etc.)
          *        If variable->id() < 0 (e.g., AUTO_ID), a unique non-negative ID is assigned automatically.
          * @return The variable's ID in the graph
          */

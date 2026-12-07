@@ -15,7 +15,7 @@ namespace factorama
         {
             none = 0,
             pose,
-            landmark,
+            position,
             inverse_range_landmark,
             extrinsic_rotation,
             generic,
@@ -32,7 +32,7 @@ namespace factorama
             std::array<const char *, num_variable_types> names{};
             names[none] = "none";
             names[pose] = "pose";
-            names[landmark] = "landmark";
+            names[position] = "position";
             names[inverse_range_landmark] = "inverse_range_landmark";
             names[extrinsic_rotation] = "extrinsic_rotation";
             names[generic] = "generic";
@@ -51,7 +51,7 @@ namespace factorama
 
         // Additional safety: ensure no strings are null
         static_assert(variable_names[none] != nullptr && variable_names[pose] != nullptr &&
-                          variable_names[landmark] != nullptr && variable_names[inverse_range_landmark] != nullptr &&
+                          variable_names[position] != nullptr && variable_names[inverse_range_landmark] != nullptr &&
                           variable_names[extrinsic_rotation] != nullptr && variable_names[generic] != nullptr &&
                           variable_names[plane] != nullptr && variable_names[pose_2d] != nullptr,
                       "VariableType: all variable names must be non-null");

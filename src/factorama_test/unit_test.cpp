@@ -9,7 +9,7 @@
 // Variables
 #include "factorama/generic_variable.hpp"
 #include "factorama/inverse_range_variable.hpp"
-#include "factorama/landmark_variable.hpp"
+#include "factorama/position_variable.hpp"
 #include "factorama/pose_variable.hpp"
 #include "factorama/rotation_variable.hpp"
 
@@ -38,7 +38,7 @@ TEST_CASE("BasicResidualSanityTest", "[residual][factor]")
 
     // Landmark directly in front of camera
     Eigen::Vector3d landmark_pos(0.0, 0.0, 5.0);
-    auto landmark = std::make_shared<LandmarkVariable>(2, landmark_pos);
+    auto landmark = std::make_shared<PositionVariable>(2, landmark_pos);
 
     // Perfect bearing vector
     Eigen::Vector3d expected_bearing_C(0.0, 0.0, 1.0);
@@ -94,8 +94,8 @@ TEST_CASE("Sparse Jacobian matches dense Jacobian", "[jacobian][graph]")
     pose_vec(4) = 0.1;
 
     auto pose = std::make_shared<PoseVariable>(1, pose_vec);
-    auto landmark = std::make_shared<LandmarkVariable>(2, Eigen::Vector3d(0.5, -0.3, 4.0));
-    auto fixed_landmark = std::make_shared<LandmarkVariable>(3, Eigen::Vector3d(-0.4, 0.6, 6.0));
+    auto landmark = std::make_shared<PositionVariable>(2, Eigen::Vector3d(0.5, -0.3, 4.0));
+    auto fixed_landmark = std::make_shared<PositionVariable>(3, Eigen::Vector3d(-0.4, 0.6, 6.0));
     fixed_landmark->set_constant(true);
 
     auto bearing_free = std::make_shared<BearingObservationFactor>(
@@ -149,11 +149,11 @@ TEST_CASE("FactorGraph can be edited in place", "[graph][edit]")
     auto pose = std::make_shared<PoseVariable>(10, Eigen::Matrix<double, 6, 1>::Zero());
     pose->set_constant(true);
 
-    auto landmark_a = std::make_shared<LandmarkVariable>(11, Eigen::Vector3d(-1.0, 0.0, 5.0));
-    auto landmark_b = std::make_shared<LandmarkVariable>(12, Eigen::Vector3d(0.0, 0.0, 5.0));
-    auto landmark_c = std::make_shared<LandmarkVariable>(13, Eigen::Vector3d(1.0, 0.0, 5.0));
+    auto landmark_a = std::make_shared<PositionVariable>(11, Eigen::Vector3d(-1.0, 0.0, 5.0));
+    auto landmark_b = std::make_shared<PositionVariable>(12, Eigen::Vector3d(0.0, 0.0, 5.0));
+    auto landmark_c = std::make_shared<PositionVariable>(13, Eigen::Vector3d(1.0, 0.0, 5.0));
 
-    auto make_bearing = [&pose](int factor_id, LandmarkVariable* landmark) {
+    auto make_bearing = [&pose](int factor_id, PositionVariable* landmark) {
         const Eigen::Vector3d p_C = pose->dcm_CW() * (landmark->pos_W() - pose->pos_W());
         return std::make_shared<BearingObservationFactor>(factor_id, pose.get(), landmark, p_C.normalized(), 1.0);
     };
@@ -209,7 +209,7 @@ TEST_CASE("FactorGraph can be edited in place", "[graph][edit]")
         REQUIRE_THROWS_AS(graph.remove_factor(999), std::runtime_error);
 
         // Add a replacement landmark and its factors
-        auto landmark_d = std::make_shared<LandmarkVariable>(14, Eigen::Vector3d(0.5, 0.0, 6.0));
+        auto landmark_d = std::make_shared<PositionVariable>(14, Eigen::Vector3d(0.5, 0.0, 6.0));
         auto bearing_d = make_bearing(103, landmark_d.get());
         auto prior_d = std::make_shared<GenericPriorFactor>(203, landmark_d.get(), landmark_d->pos_W(), 1.0);
 
@@ -277,7 +277,7 @@ TEST_CASE("FactorGraph can be edited in place", "[graph][edit]")
 
     SECTION("finalize_structure rejects factors referencing unknown variables")
     {
-        auto orphan = std::make_shared<LandmarkVariable>(99, Eigen::Vector3d(0.0, 0.0, 5.0));
+        auto orphan = std::make_shared<PositionVariable>(99, Eigen::Vector3d(0.0, 0.0, 5.0));
         graph.add_factor(make_bearing(999, orphan.get()));
         REQUIRE_THROWS_AS(graph.finalize_structure(), std::runtime_error);
     }
@@ -289,10 +289,10 @@ TEST_CASE("FactorGraph auto-assigns negative IDs and supports emplace helpers", 
     FactorGraph graph;
 
     // Explicit ID 0 occupies the first slot; auto-ID must skip it
-    auto explicit_lm = std::make_shared<LandmarkVariable>(0, Eigen::Vector3d(1.0, 0.0, 0.0));
+    auto explicit_lm = std::make_shared<PositionVariable>(0, Eigen::Vector3d(1.0, 0.0, 0.0));
     REQUIRE(graph.add_variable(explicit_lm) == 0);
 
-    auto auto_lm = std::make_shared<LandmarkVariable>(AUTO_ID, Eigen::Vector3d(0.0, 2.0, 0.0));
+    auto auto_lm = std::make_shared<PositionVariable>(AUTO_ID, Eigen::Vector3d(0.0, 2.0, 0.0));
     const int auto_id = graph.add_variable(auto_lm);
     REQUIRE(auto_id == 1);
     REQUIRE(auto_lm->id() == 1);
@@ -313,7 +313,7 @@ TEST_CASE("FactorGraph auto-assigns negative IDs and supports emplace helpers", 
 
     // Removing an auto-assigned variable does not reuse its ID
     graph.force_remove_variable(auto_id);
-    auto next_lm = graph.emplace_variable<LandmarkVariable>(Eigen::Vector3d(0.0, 0.0, 3.0));
+    auto next_lm = graph.emplace_variable<PositionVariable>(Eigen::Vector3d(0.0, 0.0, 3.0));
     REQUIRE(next_lm->id() == 3);
     auto f3 = graph.emplace_factor<GenericPriorFactor>(next_lm.get(), Eigen::Vector3d(0.0, 0.0, 3.0), 1.0);
     REQUIRE(f3->id() == 3);
@@ -435,10 +435,10 @@ TEST_CASE("FactorGraph apply_increment", "[FactorGraph][apply_increment]")
     {
         // Create landmark variables (linear increment behavior)
         Eigen::Vector3d landmark1_init(1.0, 2.0, 3.0);
-        auto landmark1 = std::make_shared<LandmarkVariable>(1, landmark1_init);
+        auto landmark1 = std::make_shared<PositionVariable>(1, landmark1_init);
 
         Eigen::Vector3d landmark2_init(5.0, -1.0, 2.0);
-        auto landmark2 = std::make_shared<LandmarkVariable>(2, landmark2_init);
+        auto landmark2 = std::make_shared<PositionVariable>(2, landmark2_init);
 
         // Create factor graph
         FactorGraph graph;
@@ -473,8 +473,8 @@ TEST_CASE("FactorGraph apply_increment", "[FactorGraph][apply_increment]")
     SECTION("Constant variables are skipped")
     {
         // Create variables
-        auto var1 = std::make_shared<LandmarkVariable>(1, Eigen::Vector3d(1.0, 2.0, 3.0));
-        auto var2 = std::make_shared<LandmarkVariable>(2, Eigen::Vector3d(4.0, 5.0, 6.0));
+        auto var1 = std::make_shared<PositionVariable>(1, Eigen::Vector3d(1.0, 2.0, 3.0));
+        auto var2 = std::make_shared<PositionVariable>(2, Eigen::Vector3d(4.0, 5.0, 6.0));
 
         // Make var1 constant
         var1->set_constant(true);
@@ -503,7 +503,7 @@ TEST_CASE("FactorGraph apply_increment", "[FactorGraph][apply_increment]")
 
     SECTION("Error handling")
     {
-        auto var = std::make_shared<LandmarkVariable>(1, Eigen::Vector3d(1.0, 2.0, 3.0));
+        auto var = std::make_shared<PositionVariable>(1, Eigen::Vector3d(1.0, 2.0, 3.0));
         FactorGraph graph;
         graph.add_variable(var);
 
@@ -528,8 +528,8 @@ TEST_CASE("FactorGraph apply_increment", "[FactorGraph][apply_increment]")
     SECTION("Integration with get_variable_vector")
     {
         // Test that apply_increment is consistent with get_variable_vector
-        auto landmark1 = std::make_shared<LandmarkVariable>(1, Eigen::Vector3d(1.0, 2.0, 3.0));
-        auto landmark2 = std::make_shared<LandmarkVariable>(2, Eigen::Vector3d(4.0, 5.0, 6.0));
+        auto landmark1 = std::make_shared<PositionVariable>(1, Eigen::Vector3d(1.0, 2.0, 3.0));
+        auto landmark2 = std::make_shared<PositionVariable>(2, Eigen::Vector3d(4.0, 5.0, 6.0));
 
         FactorGraph graph;
         graph.add_variable(landmark1);
@@ -565,15 +565,15 @@ TEST_CASE("FactorGraph ID Collision Detection", "[factor_graph][error_handling]"
         FactorGraph graph;
 
         // Add first variable with ID = 1
-        auto var1 = std::make_shared<LandmarkVariable>(1, Eigen::Vector3d(1.0, 2.0, 3.0));
+        auto var1 = std::make_shared<PositionVariable>(1, Eigen::Vector3d(1.0, 2.0, 3.0));
         REQUIRE_NOTHROW(graph.add_variable(var1));
 
         // Try to add second variable with same ID = 1
-        auto var2 = std::make_shared<LandmarkVariable>(1, Eigen::Vector3d(4.0, 5.0, 6.0));
+        auto var2 = std::make_shared<PositionVariable>(1, Eigen::Vector3d(4.0, 5.0, 6.0));
         REQUIRE_THROWS_AS(graph.add_variable(var2), std::runtime_error);
 
         // Different ID should work fine
-        auto var3 = std::make_shared<LandmarkVariable>(2, Eigen::Vector3d(7.0, 8.0, 9.0));
+        auto var3 = std::make_shared<PositionVariable>(2, Eigen::Vector3d(7.0, 8.0, 9.0));
         REQUIRE_NOTHROW(graph.add_variable(var3));
     }
 
@@ -583,7 +583,7 @@ TEST_CASE("FactorGraph ID Collision Detection", "[factor_graph][error_handling]"
 
         // Set up variables
         auto pose = std::make_shared<PoseVariable>(1, Eigen::Matrix<double, 6, 1>::Zero());
-        auto landmark = std::make_shared<LandmarkVariable>(2, Eigen::Vector3d(0.0, 0.0, 5.0));
+        auto landmark = std::make_shared<PositionVariable>(2, Eigen::Vector3d(0.0, 0.0, 5.0));
         graph.add_variable(pose);
         graph.add_variable(landmark);
 

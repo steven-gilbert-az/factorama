@@ -6,7 +6,7 @@
 #include <iostream>
 #include <factorama/factor_graph.hpp>
 #include <factorama/pose_variable.hpp>
-#include <factorama/landmark_variable.hpp>
+#include <factorama/position_variable.hpp>
 #include <factorama/bearing_observation_factor.hpp>
 #include <factorama/sparse_optimizer.hpp>
 #include <factorama/pose_prior_factors.hpp>
@@ -22,10 +22,10 @@ int main() {
     auto camera_pose = std::make_shared<PoseVariable>(1, pose_vec);
 
     Eigen::Vector3d landmark_pos(0.0, 1.0, 6.0);
-    auto landmark = std::make_shared<LandmarkVariable>(2, landmark_pos);
+    auto landmark = std::make_shared<PositionVariable>(2, landmark_pos);
 
     Eigen::Vector3d landmark_pos2(0.0, -1.0, 6.0);  // the second landmark will be constant
-    auto landmark2 = std::make_shared<LandmarkVariable>(3, landmark_pos);
+    auto landmark2 = std::make_shared<PositionVariable>(3, landmark_pos);
     landmark2->set_constant(true);
 
 

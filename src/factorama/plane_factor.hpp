@@ -11,7 +11,7 @@ namespace factorama
      *
      * Measures the signed distance from a 3D point to a plane. The residual is the
      * perpendicular distance, positive on the side the normal points to.
-     * Works with any 3D variable (LandmarkVariable, GenericVariable, etc.).
+     * Works with any 3D variable (PositionVariable, GenericVariable, etc.).
      *
      * @code
      * auto plane_constraint = std::make_shared<PlaneFactor>(

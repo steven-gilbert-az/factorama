@@ -9,7 +9,7 @@ namespace factorama
      * @brief Generic linear relative constraint between variables
      *
      * Constrains the linear difference between two variables to match a measured difference variable.
-     * Use only with linear variables (LandmarkVariable, GenericVariable) - not for
+     * Use only with linear variables (PositionVariable, GenericVariable) - not for
      * rotations or poses which require manifold-aware constraints.
      *
      * @code

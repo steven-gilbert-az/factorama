@@ -21,7 +21,7 @@
 #include <factorama/sparse_optimizer.hpp>
 #include <factorama/pose_variable.hpp>
 #include <factorama/pose_2d_variable.hpp>
-#include <factorama/landmark_variable.hpp>
+#include <factorama/position_variable.hpp>
 #include <factorama/generic_variable.hpp>
 #include <factorama/rotation_variable.hpp>
 #include <factorama/inverse_range_variable.hpp>
@@ -53,7 +53,7 @@ PYBIND11_MODULE(_factorama, m) {
     py::enum_<factorama::VariableType::VariableTypeEnum>(m, "VariableType")
         .value("none", factorama::VariableType::none)
         .value("pose", factorama::VariableType::pose)
-        .value("landmark", factorama::VariableType::landmark)
+        .value("position", factorama::VariableType::position)
         .value("inverse_range_landmark", factorama::VariableType::inverse_range_landmark)
         .value("extrinsic_rotation", factorama::VariableType::extrinsic_rotation)
         .value("generic", factorama::VariableType::generic)
@@ -123,11 +123,11 @@ PYBIND11_MODULE(_factorama, m) {
         .def("rot_CW", &factorama::PoseVariable::rot_CW)
         .def("dcm_CW", &factorama::PoseVariable::dcm_CW);
 
-    py::class_<factorama::LandmarkVariable, std::shared_ptr<factorama::LandmarkVariable>, factorama::Variable>(m, "LandmarkVariable")
+    py::class_<factorama::PositionVariable, std::shared_ptr<factorama::PositionVariable>, factorama::Variable>(m, "PositionVariable")
         .def(py::init<int, const Eigen::Vector3d&>(),
-             "Create a LandmarkVariable with 3D position",
+             "Create a PositionVariable with 3D position",
              py::arg("id"), py::arg("pos_W_init"))
-        .def("pos_W", &factorama::LandmarkVariable::pos_W);
+        .def("pos_W", &factorama::PositionVariable::pos_W);
 
     py::class_<factorama::GenericVariable, std::shared_ptr<factorama::GenericVariable>, factorama::Variable>(m, "GenericVariable")
         .def(py::init<int, const Eigen::VectorXd&>(),
@@ -172,7 +172,7 @@ PYBIND11_MODULE(_factorama, m) {
 
     // Bind factor classes (keep_alive ties referenced Python Variable objects to the Factor's lifetime)
     py::class_<factorama::BearingObservationFactor, std::shared_ptr<factorama::BearingObservationFactor>, factorama::Factor>(m, "BearingObservationFactor")
-        .def(py::init<int, factorama::PoseVariable*, factorama::LandmarkVariable*,
+        .def(py::init<int, factorama::PoseVariable*, factorama::PositionVariable*,
                       const Eigen::Vector3d&, double>(),
              "Create a BearingObservationFactor",
              py::arg("id"), py::arg("pose_var"), py::arg("landmark_var"),
@@ -241,7 +241,7 @@ PYBIND11_MODULE(_factorama, m) {
              py::keep_alive<1, 3>());
 
     py::class_<factorama::BearingProjectionFactor2D, std::shared_ptr<factorama::BearingProjectionFactor2D>, factorama::Factor>(m, "BearingProjectionFactor2D")
-        .def(py::init<int, factorama::PoseVariable*, factorama::LandmarkVariable*, const Eigen::Vector3d&, double, double>(),
+        .def(py::init<int, factorama::PoseVariable*, factorama::PositionVariable*, const Eigen::Vector3d&, double, double>(),
              "Create a BearingProjectionFactor2D",
              py::arg("id"), py::arg("pose"), py::arg("landmark"), py::arg("bearing_C_observed"),
              py::arg("sigma") = 1.0, py::arg("along_tolerance_epsilon") = 1e-6,
@@ -299,8 +299,8 @@ PYBIND11_MODULE(_factorama, m) {
 
     py::class_<factorama::CoordinateTransformFactor, std::shared_ptr<factorama::CoordinateTransformFactor>, factorama::Factor>(m, "CoordinateTransformFactor")
         .def(py::init<int, factorama::RotationVariable*, factorama::GenericVariable*,
-                      factorama::GenericVariable*, factorama::LandmarkVariable*,
-                      factorama::LandmarkVariable*, double>(),
+                      factorama::GenericVariable*, factorama::PositionVariable*,
+                      factorama::PositionVariable*, double>(),
              "Create a CoordinateTransformFactor",
              py::arg("id"), py::arg("rot_AB"), py::arg("B_origin_A"),
              py::arg("scale_AB"), py::arg("lm_A"), py::arg("lm_B"),

@@ -1,7 +1,7 @@
 #pragma once
 #include "factorama/base_types.hpp"
 #include "factorama/pose_variable.hpp"
-#include "factorama/landmark_variable.hpp"
+#include "factorama/position_variable.hpp"
 #include <memory>
 
 namespace factorama
@@ -34,7 +34,7 @@ namespace factorama
          * @param bearing_C_observed Unit bearing vector in camera frame
          * @param angle_sigma Standard deviation of angular measurement (radians)
          */
-        BearingObservationFactor(int id, PoseVariable *pose_var, LandmarkVariable *landmark_var,
+        BearingObservationFactor(int id, PoseVariable *pose_var, PositionVariable *landmark_var,
                                  const Eigen::Vector3d& bearing_C_observed, double angle_sigma = 1.0)
             : pose_var_(pose_var)
             , landmark_var_(landmark_var)
@@ -82,7 +82,7 @@ namespace factorama
 
     private:
         PoseVariable *pose_var_;
-        LandmarkVariable *landmark_var_;
+        PositionVariable *landmark_var_;
         Eigen::Vector3d bearing_C_obs_;
         double weight_;
         int size_;

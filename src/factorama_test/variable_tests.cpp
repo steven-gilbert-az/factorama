@@ -5,7 +5,7 @@
 
 #include "factorama/generic_variable.hpp"
 #include "factorama/inverse_range_variable.hpp"
-#include "factorama/landmark_variable.hpp"
+#include "factorama/position_variable.hpp"
 #include "factorama/plane_variable.hpp"
 #include "factorama/pose_2d_variable.hpp"
 #include "factorama/pose_variable.hpp"
@@ -104,16 +104,16 @@ TEST_CASE("Variable clone() method behaves correctly", "[variable][clone]")
         REQUIRE(cloned->is_constant() == false);
     }
 
-    SECTION("LandmarkVariable clone test")
+    SECTION("PositionVariable clone test")
     {
         // Create original landmark variable
         Eigen::Vector3d pos_init(5.0, -2.0, 1.5);
-        auto original = std::make_shared<LandmarkVariable>(123, pos_init);
+        auto original = std::make_shared<PositionVariable>(123, pos_init);
         original->set_constant(true);
 
         // Clone the variable
         auto cloned_base = original->clone();
-        auto cloned = std::dynamic_pointer_cast<LandmarkVariable>(cloned_base);
+        auto cloned = std::dynamic_pointer_cast<PositionVariable>(cloned_base);
 
         REQUIRE(cloned != nullptr);
         REQUIRE(cloned.get() != original.get()); // Different objects
@@ -225,7 +225,7 @@ TEST_CASE("Variable clone() method behaves correctly", "[variable][clone]")
 
         // Create original variables
         auto pose = std::make_shared<PoseVariable>(1, Eigen::Matrix<double, 6, 1>::Zero());
-        auto landmark = std::make_shared<LandmarkVariable>(2, Eigen::Vector3d(1, 0, 0));
+        auto landmark = std::make_shared<PositionVariable>(2, Eigen::Vector3d(1, 0, 0));
         auto inv_range =
             std::make_shared<InverseRangeVariable>(3, Eigen::Vector3d::Zero(), Eigen::Vector3d::UnitX(), 2.0);
         auto extrinsic = std::make_shared<RotationVariable>(4, Eigen::Matrix3d::Identity());

@@ -25,7 +25,7 @@ pip install factorama
 Basic usage:
 ```python
 import factorama
-from factorama import FactorGraph, PoseVariable, LandmarkVariable
+from factorama import FactorGraph, PoseVariable, PositionVariable
 
 # Create factor graph
 graph = FactorGraph()

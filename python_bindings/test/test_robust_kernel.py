@@ -11,7 +11,7 @@ import factorama
 def solve(with_kernel):
     graph = factorama.FactorGraph()
 
-    landmark = factorama.LandmarkVariable(1, np.zeros(3))
+    landmark = factorama.PositionVariable(1, np.zeros(3))
     graph.add_variable(landmark)
 
     for i in range(3):

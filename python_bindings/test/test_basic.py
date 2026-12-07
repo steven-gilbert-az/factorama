@@ -13,7 +13,7 @@ def test_imports():
     assert hasattr(factorama, 'FactorGraph')
     assert hasattr(factorama, 'SparseOptimizer')
     assert hasattr(factorama, 'PoseVariable')
-    assert hasattr(factorama, 'LandmarkVariable')
+    assert hasattr(factorama, 'PositionVariable')
 
 
 def test_factor_graph_creation():
@@ -45,11 +45,11 @@ def test_pose_variable_creation():
 def test_landmark_variable_creation():
     """Test landmark variable creation and basic operations"""
     pos_init = np.array([10.0, 20.0, 30.0])
-    landmark_var = factorama.LandmarkVariable(2, pos_init)
+    landmark_var = factorama.PositionVariable(2, pos_init)
     
     assert landmark_var.id() == 2
     assert landmark_var.size() == 3
-    assert landmark_var.type() == factorama.VariableType.landmark
+    assert landmark_var.type() == factorama.VariableType.position
     assert np.allclose(landmark_var.value(), pos_init)
     
     position = landmark_var.pos_W()
@@ -76,7 +76,7 @@ def test_factor_graph_with_variables():
     pose_var = factorama.PoseVariable(1, pose_init)
 
     landmark_pos = np.array([5.0, 0.0, 0.0])
-    landmark_var = factorama.LandmarkVariable(2, landmark_pos)
+    landmark_var = factorama.PositionVariable(2, landmark_pos)
 
     # Add to graph
     graph.add_variable(pose_var)

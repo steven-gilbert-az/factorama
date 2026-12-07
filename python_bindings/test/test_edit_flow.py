@@ -42,7 +42,7 @@ def test_edit_graph_after_optimizing():
     graph.add_variable(pose)
 
     for landmark_id, truth in TRUTH.items():
-        landmark = factorama.LandmarkVariable(landmark_id, truth + np.array([1.0, -0.5, 0.5]))
+        landmark = factorama.PositionVariable(landmark_id, truth + np.array([1.0, -0.5, 0.5]))
         graph.add_variable(landmark)
         graph.add_factor(factorama.GenericPriorFactor(100 + landmark_id, landmark, truth, 0.1))
         graph.add_factor(
@@ -73,7 +73,7 @@ def test_edit_graph_after_optimizing():
 
     # Add a new landmark that starts away from its measurements
     new_truth = np.array([4.0, -3.0, 0.0])
-    new_landmark = factorama.LandmarkVariable(13, new_truth + np.array([1.0, 1.0, -0.5]))
+    new_landmark = factorama.PositionVariable(13, new_truth + np.array([1.0, 1.0, -0.5]))
     initial_error = np.linalg.norm(new_landmark.pos_W() - new_truth)
     graph.add_variable(new_landmark)
     graph.add_factor(factorama.GenericPriorFactor(113, new_landmark, new_truth, 0.1))

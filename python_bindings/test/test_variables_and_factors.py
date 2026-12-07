@@ -67,7 +67,7 @@ def test_bearing_observation_factor():
     pose_var = factorama.PoseVariable(1, pose_init)
     
     landmark_pos = np.array([5.0, 0.0, 0.0])
-    landmark_var = factorama.LandmarkVariable(2, landmark_pos)
+    landmark_var = factorama.PositionVariable(2, landmark_pos)
     
     # Create factor
     bearing_obs = np.array([1.0, 0.0, 0.0])  # Looking straight ahead
@@ -284,7 +284,7 @@ def test_bearing_projection_factor_2d():
     pose_var = factorama.PoseVariable(1, pose_init)
     
     landmark_pos = np.array([5.0, 0.0, 0.0])
-    landmark_var = factorama.LandmarkVariable(2, landmark_pos)
+    landmark_var = factorama.PositionVariable(2, landmark_pos)
     
     # Create factor
     bearing_obs = np.array([1.0, 0.0, 0.0])
@@ -609,10 +609,10 @@ def test_coordinate_transform_factor():
     scale_AB = factorama.GenericVariable(var_id, np.array([gt_scale + 0.2]))
     var_id += 1
 
-    lm_A = factorama.LandmarkVariable(var_id, lm_A_value)
+    lm_A = factorama.PositionVariable(var_id, lm_A_value)
     var_id += 1
 
-    lm_B = factorama.LandmarkVariable(var_id, lm_B_value)
+    lm_B = factorama.PositionVariable(var_id, lm_B_value)
     var_id += 1
 
     # Make landmarks constant to over-constrain

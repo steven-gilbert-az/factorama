@@ -21,7 +21,7 @@
 #include "factorama/generic_variable.hpp"
 #include "factorama/inverse_range_bearing_factor.hpp"
 #include "factorama/inverse_range_variable.hpp"
-#include "factorama/landmark_variable.hpp"
+#include "factorama/position_variable.hpp"
 #include "factorama/linear_velocity_factor.hpp"
 #include "factorama/plane_factor.hpp"
 #include "factorama/plane_prior_factor.hpp"
@@ -191,12 +191,12 @@ namespace
             landmark_truth[coordinate_base + 2 * c + 1] = point_b;
         }
 
-        std::vector<std::shared_ptr<LandmarkVariable>> landmarks;
+        std::vector<std::shared_ptr<PositionVariable>> landmarks;
         landmarks.reserve(num_landmarks);
         for (int i = 0; i < num_landmarks; ++i) {
             Eigen::Vector3d init = landmark_truth[i] + Eigen::Vector3d(noise(kLandmarkNoise), noise(kLandmarkNoise),
                                                                        noise(kLandmarkNoise));
-            landmarks.push_back(std::make_shared<LandmarkVariable>(var_id++, init));
+            landmarks.push_back(std::make_shared<PositionVariable>(var_id++, init));
             graph->add_variable(landmarks.back());
         }
 

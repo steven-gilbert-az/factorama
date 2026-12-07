@@ -1,5 +1,5 @@
 import numpy as np
-from factorama import FactorGraph, PoseVariable, LandmarkVariable, PosePositionPriorFactor, PoseOrientationPriorFactor, BearingObservationFactor, SparseOptimizer, OptimizerSettings, OptimizerMethod, PlotFactorGraph
+from factorama import FactorGraph, PoseVariable, PositionVariable, PosePositionPriorFactor, PoseOrientationPriorFactor, BearingObservationFactor, SparseOptimizer, OptimizerSettings, OptimizerMethod, PlotFactorGraph
 import matplotlib.pyplot as plt
 
 
@@ -25,7 +25,7 @@ landmark_positions = [
 ]
 
 for i, pos in enumerate(landmark_positions):
-    landmark = LandmarkVariable(10 + i, pos)
+    landmark = PositionVariable(10 + i, pos)
     landmarks.append(landmark)
     graph.add_variable(landmark)
 

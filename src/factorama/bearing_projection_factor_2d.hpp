@@ -1,7 +1,7 @@
 #pragma once
 #include "factorama/base_types.hpp"
 #include "factorama/pose_variable.hpp"
-#include "factorama/landmark_variable.hpp"
+#include "factorama/position_variable.hpp"
 #include "factorama/random_utils.hpp"
 #include <memory>
 #include <cassert>
@@ -32,7 +32,7 @@ namespace factorama
          * @param sigma Standard deviation of angular measurement (radians)
          * @param along_tolerance_epsilon Tolerance for numerical stability
          */
-        BearingProjectionFactor2D(int id, PoseVariable *pose, LandmarkVariable *landmark,
+        BearingProjectionFactor2D(int id, PoseVariable *pose, PositionVariable *landmark,
                                   const Eigen::Vector3d& bearing_C_observed, double sigma = 1.0,
                                   double along_tolerance_epsilon = 1e-6)
             : pose_(pose)
@@ -71,7 +71,7 @@ namespace factorama
 
     private:
         PoseVariable *pose_;
-        LandmarkVariable *landmark_;
+        PositionVariable *landmark_;
         Eigen::Vector3d bearing_C_observed_; // measurement bearing (unit)
         Eigen::Matrix<double, 3, 2> T_;      // precomputed orthonormal basis (from k)
         double weight_;

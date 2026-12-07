@@ -1,5 +1,5 @@
 import numpy as np
-from factorama import FactorGraph, PoseVariable, LandmarkVariable, PosePositionPriorFactor, PoseOrientationPriorFactor, BearingObservationFactor, SparseOptimizer, OptimizerSettings, OptimizerMethod
+from factorama import FactorGraph, PoseVariable, PositionVariable, PosePositionPriorFactor, PoseOrientationPriorFactor, BearingObservationFactor, SparseOptimizer, OptimizerSettings, OptimizerMethod
 
 # Create factor graph
 graph = FactorGraph()
@@ -12,7 +12,7 @@ graph.add_variable(pose_var)
 
 # Add landmark variables
 landmark_pos = np.array([10.0, 0.0, 0.0])
-landmark = LandmarkVariable(2, landmark_pos)
+landmark = PositionVariable(2, landmark_pos)
 graph.add_variable(landmark)
 
 # Add pose priors

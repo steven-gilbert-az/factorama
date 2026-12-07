@@ -1,7 +1,7 @@
 #include <iostream>
 #include <factorama/factor_graph.hpp>
 #include <factorama/pose_variable.hpp>
-#include <factorama/landmark_variable.hpp>
+#include <factorama/position_variable.hpp>
 #include <factorama/bearing_observation_factor.hpp>
 #include <factorama/sparse_optimizer.hpp>
 
@@ -39,8 +39,8 @@ void run_example() {
     // Create unknown landmark positions (initial guesses)
     Eigen::Vector3d landmark1_guess(0.0, 0.0, 5.0);  // Roughly where we expect it
     Eigen::Vector3d landmark2_guess(1.0, -1.0, 4.0);
-    auto landmark1 = std::make_shared<LandmarkVariable>(4, landmark1_guess);
-    auto landmark2 = std::make_shared<LandmarkVariable>(5, landmark2_guess);
+    auto landmark1 = std::make_shared<PositionVariable>(4, landmark1_guess);
+    auto landmark2 = std::make_shared<PositionVariable>(5, landmark2_guess);
 
     std::cout << "Initial landmark guesses:" << std::endl;
     std::cout << "  Landmark 1: " << landmark1->pos_W().transpose() << std::endl;

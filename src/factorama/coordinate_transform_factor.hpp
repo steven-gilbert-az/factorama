@@ -2,7 +2,7 @@
 
 #include "factorama/base_types.hpp"
 #include "factorama/rotation_variable.hpp"
-#include "factorama/landmark_variable.hpp"
+#include "factorama/position_variable.hpp"
 #include "factorama/generic_variable.hpp"
 #include "factorama/numerical_jacobian.hpp"
 #include "factorama/random_utils.hpp"
@@ -38,7 +38,7 @@ namespace factorama
          * @param sigma Standard deviation of the constraint (default 1.0)
          */
         CoordinateTransformFactor(int id, RotationVariable *rot_AB, GenericVariable *B_origin_A,
-                                  GenericVariable *scale_AB, LandmarkVariable *lm_A, LandmarkVariable *lm_B,
+                                  GenericVariable *scale_AB, PositionVariable *lm_A, PositionVariable *lm_B,
                                   double sigma = 1.0)
             : rot_AB_(rot_AB)
             , B_origin_A_(B_origin_A)
@@ -150,8 +150,8 @@ namespace factorama
         RotationVariable *rot_AB_;
         GenericVariable *B_origin_A_;
         GenericVariable *scale_AB_;
-        LandmarkVariable *lm_A_;
-        LandmarkVariable *lm_B_;
+        PositionVariable *lm_A_;
+        PositionVariable *lm_B_;
         double weight_;
         int size_;
     };

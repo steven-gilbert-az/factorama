@@ -96,7 +96,7 @@ def create_3d_slam_example():
         noisy_landmark = gt_landmark.copy()
         noisy_landmark += 0.4 * np.random.randn(3)
 
-        landmark = factorama.LandmarkVariable(var_id, noisy_landmark)
+        landmark = factorama.PositionVariable(var_id, noisy_landmark)
         var_id += 1
         landmarks.append(landmark)
         graph.add_variable(landmark)
@@ -371,7 +371,7 @@ def test_3d_covariance_inspection():
             print(f"      Uncertainty volume (det): {np.linalg.det(pos_cov):.6e}")
 
     # Inspect landmark covariances
-    landmark_vars = [v for v in variables if v.type() == factorama.VariableType.landmark]
+    landmark_vars = [v for v in variables if v.type() == factorama.VariableType.position]
     if landmark_vars:
         var = landmark_vars[0]  # First landmark
         cov_matrix, valid = optimizer.estimate_covariance(var)

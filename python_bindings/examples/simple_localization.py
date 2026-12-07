@@ -34,7 +34,7 @@ def create_simple_localization_problem():
     
     landmarks = []
     for i, pos in enumerate(landmark_positions):
-        landmark = factorama.LandmarkVariable(100 + i, pos)
+        landmark = factorama.PositionVariable(100 + i, pos)
         landmarks.append(landmark)
         graph.add_variable(landmark)
 

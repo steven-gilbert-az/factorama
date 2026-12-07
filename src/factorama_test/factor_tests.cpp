@@ -9,7 +9,7 @@
 // Variables
 #include "factorama/generic_variable.hpp"
 #include "factorama/inverse_range_variable.hpp"
-#include "factorama/landmark_variable.hpp"
+#include "factorama/position_variable.hpp"
 #include "factorama/plane_variable.hpp"
 #include "factorama/pose_2d_variable.hpp"
 #include "factorama/pose_variable.hpp"
@@ -120,10 +120,10 @@ TEST_CASE("PosePositionPriorFactor: dimensions and residual")
     }
 }
 
-TEST_CASE("GenericPriorFactor: dimensions and residual with LandmarkVariable")
+TEST_CASE("GenericPriorFactor: dimensions and residual with PositionVariable")
 {
     Eigen::Vector3d pos_init(1.0, 2.0, 3.0);
-    auto landmark = std::make_shared<LandmarkVariable>(42, pos_init);
+    auto landmark = std::make_shared<PositionVariable>(42, pos_init);
 
     Eigen::VectorXd prior(3);
     prior << 0.5, 2.0, 2.5;
@@ -167,7 +167,7 @@ TEST_CASE("BearingObservationFactor: analytical Jacobian matches numerical", "[j
         cam_pose << pos_W, rot_W;
 
         auto pose = std::make_shared<PoseVariable>(0, cam_pose);
-        auto landmark = std::make_shared<LandmarkVariable>(1, Eigen::Vector3d(1, 0, 0));
+        auto landmark = std::make_shared<PositionVariable>(1, Eigen::Vector3d(1, 0, 0));
 
         Eigen::Vector3d bearing_C = (Eigen::Vector3d(1, 0, 0)).normalized();
         double sigma = 0.1;
@@ -202,7 +202,7 @@ TEST_CASE("BearingObservationFactor: analytical Jacobian matches numerical", "[j
         cam_pose << pos_W, rot_W;
 
         auto pose = std::make_shared<PoseVariable>(0, cam_pose);
-        auto landmark = std::make_shared<LandmarkVariable>(1, Eigen::Vector3d(2.8, 1.2, 3.5));
+        auto landmark = std::make_shared<PositionVariable>(1, Eigen::Vector3d(2.8, 1.2, 3.5));
 
         Eigen::Vector3d bearing_C = Eigen::Vector3d(0.6, -0.3, 0.8).normalized();
         double sigma = 0.05; // Non-unit sigma
@@ -237,7 +237,7 @@ TEST_CASE("BearingObservationFactor: analytical Jacobian matches numerical", "[j
         cam_pose << pos_W, rot_W;
 
         auto pose = std::make_shared<PoseVariable>(0, cam_pose);
-        auto landmark = std::make_shared<LandmarkVariable>(1, Eigen::Vector3d(-1.2, 0.8, 4.2));
+        auto landmark = std::make_shared<PositionVariable>(1, Eigen::Vector3d(-1.2, 0.8, 4.2));
 
         Eigen::Vector3d bearing_C = Eigen::Vector3d(-0.4, 0.7, 0.6).normalized();
         double sigma = 0.2;
@@ -513,12 +513,12 @@ TEST_CASE("PoseOrientationBetweenFactor residual and jacobian numeric check", "[
 }
 
 
-TEST_CASE("GenericBetweenFactor residuals and jacobians with LandmarkVariable", "[GenericBetweenFactor]")
+TEST_CASE("GenericBetweenFactor residuals and jacobians with PositionVariable", "[GenericBetweenFactor]")
 {
     using namespace factorama;
 
     auto make_landmark = [](int id, const Eigen::Vector3d& pos) {
-        auto l = std::make_shared<LandmarkVariable>(id, pos);
+        auto l = std::make_shared<PositionVariable>(id, pos);
         l->set_constant(false);
         return l;
     };
@@ -917,7 +917,7 @@ TEST_CASE("BearingProjectionFactor2D: Basic functionality and residual computati
 
     // Landmark at (1, 0, 5) - offset to the right
     Eigen::Vector3d landmark_pos(1.0, 0.0, 5.0);
-    auto landmark = std::make_shared<LandmarkVariable>(2, landmark_pos);
+    auto landmark = std::make_shared<PositionVariable>(2, landmark_pos);
 
     // Perfect bearing measurement pointing toward the landmark
     Eigen::Vector3d bearing_k(1.0, 0.0, 5.0);
@@ -976,7 +976,7 @@ TEST_CASE("BearingProjectionFactor2D: Jacobian accuracy against numerical differ
     auto pose = std::make_shared<PoseVariable>(1, pose_vec);
 
     Eigen::Vector3d landmark_pos(2.0, 1.5, 4.0);
-    auto landmark = std::make_shared<LandmarkVariable>(2, landmark_pos);
+    auto landmark = std::make_shared<PositionVariable>(2, landmark_pos);
 
     // Bearing measurement with some reasonable direction
     Eigen::Vector3d bearing_k(0.3, 0.4, 0.8);
@@ -1062,7 +1062,7 @@ TEST_CASE("BearingProjectionFactor2D: Edge case handling for small alpha", "[bea
     {
         // Landmark behind the camera
         Eigen::Vector3d landmark_pos(0.0, 0.0, -2.0);
-        auto landmark = std::make_shared<LandmarkVariable>(2, landmark_pos);
+        auto landmark = std::make_shared<PositionVariable>(2, landmark_pos);
 
         // Bearing pointing forward (but landmark is behind)
         Eigen::Vector3d bearing_k(0.0, 0.0, 1.0);
@@ -1087,7 +1087,7 @@ TEST_CASE("BearingProjectionFactor2D: Edge case handling for small alpha", "[bea
     {
         // Landmark very close but slightly in front
         Eigen::Vector3d landmark_pos(0.0, 0.0, 1e-8);
-        auto landmark = std::make_shared<LandmarkVariable>(2, landmark_pos);
+        auto landmark = std::make_shared<PositionVariable>(2, landmark_pos);
 
         Eigen::Vector3d bearing_k(0.0, 0.0, 1.0);
 
@@ -1116,7 +1116,7 @@ TEST_CASE("BearingProjectionFactor2D: Integration test with optimization converg
     Eigen::Vector3d true_landmark(1.5, 1.0, 4.0);
     // Initial landmark guess with error
     Eigen::Vector3d initial_landmark = true_landmark + Eigen::Vector3d(0.2, -0.1, 0.3);
-    auto landmark = std::make_shared<LandmarkVariable>(2, initial_landmark);
+    auto landmark = std::make_shared<PositionVariable>(2, initial_landmark);
 
     // Generate "measurement" from true values
     Eigen::Matrix<double, 6, 1> true_pose = Eigen::Matrix<double, 6, 1>::Zero();
@@ -1287,7 +1287,7 @@ TEST_CASE("PlaneFactor: dimensions and residual", "[plane][factor]")
 
     // Create a point at (1, 2, 7) - should be 2 units above the plane
     Eigen::Vector3d point_pos(1.0, 2.0, 7.0);
-    auto point = std::make_shared<LandmarkVariable>(0, point_pos);
+    auto point = std::make_shared<PositionVariable>(0, point_pos);
 
     double sigma = 0.5;
     PlaneFactor factor(0, point.get(), plane.get(), sigma);
@@ -1320,7 +1320,7 @@ TEST_CASE("PlaneFactor: dimensions and residual", "[plane][factor]")
     SECTION("Point on plane has zero residual")
     {
         // Point at (3, 4, 5) should be on the z = 5 plane
-        auto point_on_plane = std::make_shared<LandmarkVariable>(2, Eigen::Vector3d(3.0, 4.0, 5.0));
+        auto point_on_plane = std::make_shared<PositionVariable>(2, Eigen::Vector3d(3.0, 4.0, 5.0));
         PlaneFactor factor_zero(1, point_on_plane.get(), plane.get(), sigma);
 
         Eigen::VectorXd residual = factor_zero.compute_residual();
@@ -1338,7 +1338,7 @@ TEST_CASE("PlaneFactor: analytical Jacobian matches numerical", "[plane][factor]
         auto plane = std::make_shared<PlaneVariable>(1, normal, 0.0);
 
         // Point above the plane
-        auto point = std::make_shared<LandmarkVariable>(0, Eigen::Vector3d(1.0, 2.0, 3.0));
+        auto point = std::make_shared<PositionVariable>(0, Eigen::Vector3d(1.0, 2.0, 3.0));
 
         double sigma = 1.0;
         auto factor = std::make_shared<PlaneFactor>(0, point.get(), plane.get(), sigma);
@@ -1366,7 +1366,7 @@ TEST_CASE("PlaneFactor: analytical Jacobian matches numerical", "[plane][factor]
         auto plane = std::make_shared<PlaneVariable>(1, normal, -2.5);
 
         // Arbitrary point
-        auto point = std::make_shared<LandmarkVariable>(0, Eigen::Vector3d(2.0, -1.0, 3.5));
+        auto point = std::make_shared<PositionVariable>(0, Eigen::Vector3d(2.0, -1.0, 3.5));
 
         double sigma = 0.2;
         auto factor = std::make_shared<PlaneFactor>(0, point.get(), plane.get(), sigma);
@@ -1390,7 +1390,7 @@ TEST_CASE("PlaneFactor: analytical Jacobian matches numerical", "[plane][factor]
         Eigen::Vector3d normal(0.0, 1.0, 0.0);
         auto plane = std::make_shared<PlaneVariable>(1, normal, 3.0);
 
-        // Use GenericVariable instead of LandmarkVariable
+        // Use GenericVariable instead of PositionVariable
         auto point = std::make_shared<GenericVariable>(0, Eigen::Vector3d(5.0, -2.0, 1.0));
 
         double sigma = 0.5;
@@ -1421,7 +1421,7 @@ TEST_CASE("PlaneFactor with distance scaling: analytical Jacobian matches numeri
         auto plane = std::make_shared<PlaneVariable>(1, normal, 0.0);
 
         // Point above the plane at (1, 2, 3)
-        auto point = std::make_shared<LandmarkVariable>(0, Eigen::Vector3d(1.0, 2.0, 3.0));
+        auto point = std::make_shared<PositionVariable>(0, Eigen::Vector3d(1.0, 2.0, 3.0));
 
         double sigma = 1.0;
         bool do_distance_scaling = true;
@@ -1454,7 +1454,7 @@ TEST_CASE("PlaneFactor with distance scaling: analytical Jacobian matches numeri
         auto plane = std::make_shared<PlaneVariable>(1, normal, -2.5);
 
         // Point far from scaling origin
-        auto point = std::make_shared<LandmarkVariable>(0, Eigen::Vector3d(5.0, 3.0, 8.0));
+        auto point = std::make_shared<PositionVariable>(0, Eigen::Vector3d(5.0, 3.0, 8.0));
 
         double sigma = 0.2;
         bool do_distance_scaling = true;
@@ -1484,7 +1484,7 @@ TEST_CASE("PlaneFactor with distance scaling: analytical Jacobian matches numeri
         auto plane = std::make_shared<PlaneVariable>(1, normal, 0.0);
 
         // Point at distance 10 from scaling origin
-        auto point = std::make_shared<LandmarkVariable>(0, Eigen::Vector3d(0.0, 0.0, 10.0));
+        auto point = std::make_shared<PositionVariable>(0, Eigen::Vector3d(0.0, 0.0, 10.0));
 
         double sigma = 1.0;
         double dist_scaling_r0 = 5.0;
@@ -1513,7 +1513,7 @@ TEST_CASE("PlaneFactor with distance scaling: analytical Jacobian matches numeri
         auto plane = std::make_shared<PlaneVariable>(1, normal, -5.0);
 
         // Point 3 above the plane, 3 from the scaling origin at (0, 0, 5)
-        auto point = std::make_shared<LandmarkVariable>(0, Eigen::Vector3d(0.0, 0.0, 8.0));
+        auto point = std::make_shared<PositionVariable>(0, Eigen::Vector3d(0.0, 0.0, 8.0));
 
         double sigma = 1.0;
         double dist_scaling_r0 = 4.0;
@@ -2914,8 +2914,8 @@ TEST_CASE("CoordinateTransformFactor: dimensions and residual with identity tran
     auto scale_AB = std::make_shared<GenericVariable>(2, scale);
 
     Eigen::Vector3d landmark_pos(1.0, 2.0, 3.0);
-    auto lm_A = std::make_shared<LandmarkVariable>(3, landmark_pos);
-    auto lm_B = std::make_shared<LandmarkVariable>(4, landmark_pos);
+    auto lm_A = std::make_shared<PositionVariable>(3, landmark_pos);
+    auto lm_B = std::make_shared<PositionVariable>(4, landmark_pos);
 
     double sigma = 1.0;
     CoordinateTransformFactor factor(0, rot_AB.get(), B_origin_A.get(), scale_AB.get(), lm_A.get(), lm_B.get(), sigma);
@@ -2990,13 +2990,13 @@ TEST_CASE("CoordinateTransformFactor: non-trivial transform")
 
     // Landmark in frame B
     Eigen::Vector3d lm_B_pos(1.0, 0.0, 0.5);
-    auto lm_B = std::make_shared<LandmarkVariable>(4, lm_B_pos);
+    auto lm_B = std::make_shared<PositionVariable>(4, lm_B_pos);
 
     // Compute expected landmark in frame A
     // vec_A = 2.0 * dcm_AB * [1, 0, 0.5] + [1, 2, 0.5]
     // vec_A = 2.0 * [0, 1, 0.5] + [1, 2, 0.5] = [0, 2, 1] + [1, 2, 0.5] = [1, 4, 1.5]
     Eigen::Vector3d lm_A_expected = 2.0 * dcm_AB * lm_B_pos + origin;
-    auto lm_A = std::make_shared<LandmarkVariable>(3, lm_A_expected);
+    auto lm_A = std::make_shared<PositionVariable>(3, lm_A_expected);
 
     double sigma = 0.5;
     CoordinateTransformFactor factor(0, rot_AB.get(), B_origin_A.get(), scale_AB.get(), lm_A.get(), lm_B.get(), sigma);

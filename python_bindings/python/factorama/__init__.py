@@ -75,8 +75,8 @@ def PlotFactorGraph(factor_graph, axis_handle=None, plot_covariance=False, optim
             pos = var.pos_W()
             pose_3d_positions.append([pos[0], pos[1], pos[2]])
             pose_3d_vars.append(var)
-        elif var.type() == VariableType.landmark:
-            # 3D LandmarkVariable has pos_W() method
+        elif var.type() == VariableType.position:
+            # 3D PositionVariable has pos_W() method
             pos = var.pos_W()
             landmark_3d_positions.append([pos[0], pos[1], pos[2]])
             landmark_3d_vars.append(var)
@@ -683,14 +683,14 @@ def _plot_between_factors(ax, factors, plot_3d):
             pos_a = None
             pos_b = None
 
-            # Handle 3D poses
-            if pose_var_a.type() == VariableType.pose:
+            # Handle 3D poses and positions
+            if pose_var_a.type() == VariableType.pose or pose_var_a.type() == VariableType.position:
                 pos_a = pose_var_a.pos_W()
             elif pose_var_a.type() == VariableType.pose_2d:
                 pos_a_2d = pose_var_a.pos_2d()
                 pos_a = np.array([pos_a_2d[0], pos_a_2d[1], 0.0])
 
-            if pose_var_b.type() == VariableType.pose:
+            if pose_var_b.type() == VariableType.pose or pose_var_b.type() == VariableType.position:
                 pos_b = pose_var_b.pos_W()
             elif pose_var_b.type() == VariableType.pose_2d:
                 pos_b_2d = pose_var_b.pos_2d()

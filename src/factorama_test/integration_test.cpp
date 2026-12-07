@@ -3,7 +3,7 @@
 #include <functional>
 #include "factorama/pose_variable.hpp"
 #include "factorama/pose_2d_variable.hpp"
-#include "factorama/landmark_variable.hpp"
+#include "factorama/position_variable.hpp"
 #include "factorama/generic_variable.hpp"
 #include "factorama/inverse_range_variable.hpp"
 #include "factorama/plane_variable.hpp"
@@ -340,9 +340,9 @@ TEST_CASE("Consolidated Integration Tests")
                                                                  {-1.0, 0.0, 5.02}, {0.0, -1.0, 4.98}, {0.5, 0.5, 5.0}};
 
                  // Create point variables (held constant - these are our measurements)
-                 std::vector<std::shared_ptr<LandmarkVariable>> points;
+                 std::vector<std::shared_ptr<PositionVariable>> points;
                  for (const auto& pos : point_positions) {
-                     auto point = std::make_shared<LandmarkVariable>(var_id++, pos);
+                     auto point = std::make_shared<PositionVariable>(var_id++, pos);
                      point->set_constant(true);
                      points.push_back(point);
                      graph.add_variable(point);
@@ -384,9 +384,9 @@ TEST_CASE("Consolidated Integration Tests")
                      {0.0, 0.0, 5.1}, {1.0, 0.0, 4.9}, {0.0, 1.0, 5.05}, {-1.0, -1.0, 4.95}};
 
                  // Create point variables (held constant)
-                 std::vector<std::shared_ptr<LandmarkVariable>> points;
+                 std::vector<std::shared_ptr<PositionVariable>> points;
                  for (const auto& pos : point_positions) {
-                     auto point = std::make_shared<LandmarkVariable>(var_id++, pos);
+                     auto point = std::make_shared<PositionVariable>(var_id++, pos);
                      point->set_constant(true);
                      points.push_back(point);
                      graph.add_variable(point);
@@ -443,9 +443,9 @@ TEST_CASE("Consolidated Integration Tests")
                  };
 
                  // Create point variables (held constant - these are our measurements)
-                 std::vector<std::shared_ptr<LandmarkVariable>> points;
+                 std::vector<std::shared_ptr<PositionVariable>> points;
                  for (const auto& pos : point_positions) {
-                     auto point = std::make_shared<LandmarkVariable>(var_id++, pos);
+                     auto point = std::make_shared<PositionVariable>(var_id++, pos);
                      point->set_constant(true);
                      points.push_back(point);
                      graph.add_variable(point);
@@ -818,16 +818,16 @@ TEST_CASE("Consolidated Integration Tests")
                                  }
 
                                  // Create landmark variables for keypoints (held constant - these are measurements)
-                                 std::vector<std::shared_ptr<LandmarkVariable>> landmarks_A;
-                                 std::vector<std::shared_ptr<LandmarkVariable>> landmarks_B;
+                                 std::vector<std::shared_ptr<PositionVariable>> landmarks_A;
+                                 std::vector<std::shared_ptr<PositionVariable>> landmarks_B;
 
                                  for (size_t i = 0; i < noisy_keypoints_A.size(); ++i) {
-                                     auto lm_A = std::make_shared<LandmarkVariable>(var_id++, noisy_keypoints_A[i]);
+                                     auto lm_A = std::make_shared<PositionVariable>(var_id++, noisy_keypoints_A[i]);
                                      lm_A->set_constant(true);
                                      landmarks_A.push_back(lm_A);
                                      graph.add_variable(lm_A);
 
-                                     auto lm_B = std::make_shared<LandmarkVariable>(var_id++, noisy_keypoints_B[i]);
+                                     auto lm_B = std::make_shared<PositionVariable>(var_id++, noisy_keypoints_B[i]);
                                      lm_B->set_constant(true);
                                      landmarks_B.push_back(lm_B);
                                      graph.add_variable(lm_B);
@@ -976,16 +976,16 @@ TEST_CASE("CoordinateTransformFactor: Integration test with ground truth compari
     }
 
     // Create landmark variables for keypoints (held constant - these are measurements)
-    std::vector<std::shared_ptr<LandmarkVariable>> landmarks_A;
-    std::vector<std::shared_ptr<LandmarkVariable>> landmarks_B;
+    std::vector<std::shared_ptr<PositionVariable>> landmarks_A;
+    std::vector<std::shared_ptr<PositionVariable>> landmarks_B;
 
     for (size_t i = 0; i < noisy_keypoints_A.size(); ++i) {
-        auto lm_A = std::make_shared<LandmarkVariable>(var_id++, noisy_keypoints_A[i]);
+        auto lm_A = std::make_shared<PositionVariable>(var_id++, noisy_keypoints_A[i]);
         lm_A->set_constant(true);
         landmarks_A.push_back(lm_A);
         graph.add_variable(lm_A);
 
-        auto lm_B = std::make_shared<LandmarkVariable>(var_id++, noisy_keypoints_B[i]);
+        auto lm_B = std::make_shared<PositionVariable>(var_id++, noisy_keypoints_B[i]);
         lm_B->set_constant(true);
         landmarks_B.push_back(lm_B);
         graph.add_variable(lm_B);

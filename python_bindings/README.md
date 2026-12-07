@@ -54,7 +54,7 @@ graph.add_variable(robot_pose)
 
 # Create a landmark variable
 landmark_pos = np.array([10.0, 0.0, 0.0])
-landmark = factorama.LandmarkVariable(2, landmark_pos)
+landmark = factorama.PositionVariable(2, landmark_pos)
 graph.add_variable(landmark)
 
 # Add a prior factor
@@ -103,7 +103,7 @@ See the `examples/` directory for more comprehensive usage examples:
 ### Variables
 
 - `PoseVariable` - SE(3) pose variables for robots/cameras
-- `LandmarkVariable` - 3D landmark/point variables  
+- `PositionVariable` - 3D landmark/point variables  
 - `GenericVariable` - Arbitrary-dimension variables
 
 ### Factors

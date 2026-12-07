@@ -30,12 +30,12 @@ Factorama requires:
 ### Basic Robot Localization
 
 ```python
-from factorama import FactorGraph, PoseVariable, LandmarkVariable, PosePositionPriorFactor, PoseOrientationPriorFactor, BearingObservationFactor
+from factorama import FactorGraph, PoseVariable, PositionVariable, PosePositionPriorFactor, PoseOrientationPriorFactor, BearingObservationFactor
 
 # Create factor graph and add variables
 graph = FactorGraph()
 robot_pose = PoseVariable(1, initial_pos, initial_dcm)
-landmark = LandmarkVariable(2, landmark_pos)
+landmark = PositionVariable(2, landmark_pos)
 graph.add_variable(robot_pose)
 graph.add_variable(landmark)
 
@@ -61,7 +61,7 @@ optimizer.optimize()
 ### Bundle Adjustment with Multiple Views
 
 ```python
-from factorama import FactorGraph, PoseVariable, LandmarkVariable, PosePositionPriorFactor, PoseOrientationPriorFactor, BearingObservationFactor, PlotFactorGraph
+from factorama import FactorGraph, PoseVariable, PositionVariable, PosePositionPriorFactor, PoseOrientationPriorFactor, BearingObservationFactor, PlotFactorGraph
 
 # Create factor graph with multiple poses and landmarks
 graph = FactorGraph()
@@ -76,7 +76,7 @@ for i in range(3):
 # Add landmarks and priors
 landmarks = []
 for i, pos in enumerate(landmark_positions):
-    landmark = LandmarkVariable(10 + i, pos)
+    landmark = PositionVariable(10 + i, pos)
     landmarks.append(landmark)
     graph.add_variable(landmark)
 
@@ -146,12 +146,12 @@ position = pose.pos_W()
 rotation_matrix = pose.dcm_CW()
 ```
 
-### LandmarkVariable
+### PositionVariable
 Represents 3D landmarks with 3 DOF
 ```python
-from factorama import LandmarkVariable
+from factorama import PositionVariable
 
-landmark = LandmarkVariable(id, position_3d)
+landmark = PositionVariable(id, position_3d)
 position = landmark.pos_W()
 ```
 

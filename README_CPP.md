@@ -63,7 +63,7 @@ factorama/
 ### Variables
 
 - **PoseVariable**: 6-DOF camera poses with SE(3) parameterization
-- **LandmarkVariable**: 3D world landmarks in Euclidean space
+- **PositionVariable**: 3D world landmarks in Euclidean space
 - **InverseRangeVariable**: Inverse depth parameterization (1 degree of freedom)
 - **RotationVariable**: Rotation-only variables for calibration
 - **GenericVariable**: Generic N-dimensional linear variable (uses Eigen::VectorXd and MatrixXd to achieve flexibility without over-templatization)

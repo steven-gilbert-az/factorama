@@ -9,7 +9,7 @@ namespace factorama
      * @brief Generic linear prior constraint for linear variable types
      *
      * Applies linear prior constraints by penalizing deviations from expected values.
-     * Use only with linear variables (LandmarkVariable, GenericVariable) - not for
+     * Use only with linear variables (PositionVariable, GenericVariable) - not for
      * rotations or poses which require manifold-aware constraints.
      *
      * @code

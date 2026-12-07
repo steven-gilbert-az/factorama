@@ -5,25 +5,25 @@
 namespace factorama
 {
     /**
-     * @brief 3D landmark variable in Euclidean space
+     * @brief 3D position variable in Euclidean space
      *
-     * Represents 3D world landmarks as simple position vectors. Commonly used
-     * for bundle adjustment problems with camera observations.
+     * Represents 3D world positions (static landmarks or moving target positions)
+     * as simple Euclidean vectors.
      *
      * @code
      * Eigen::Vector3d landmark_pos(0.0, 1.0, 6.0);
-     * auto landmark = std::make_shared<LandmarkVariable>(2, landmark_pos);
+     * auto landmark = std::make_shared<PositionVariable>(2, landmark_pos);
      * @endcode
      */
-    class LandmarkVariable : public Variable
+    class PositionVariable : public Variable
     {
     public:
         /**
-         * @brief Construct landmark variable with initial 3D position
+         * @brief Construct position variable with initial 3D position
          * @param id Unique variable identifier
          * @param pos_W_init Initial position in world frame
          */
-        LandmarkVariable(int id, const Eigen::Vector3d& pos_W_init)
+        PositionVariable(int id, const Eigen::Vector3d& pos_W_init)
             : pos_W_(pos_W_init)
         {
             id_ = id;
@@ -43,7 +43,7 @@ namespace factorama
             pos_W_ += dx;
         }
 
-        VariableType::VariableTypeEnum type() const override { return VariableType::landmark; }
+        VariableType::VariableTypeEnum type() const override { return VariableType::position; }
 
         /**
          * @brief Get 3D position in world frame
@@ -63,7 +63,7 @@ namespace factorama
             os << "Pos: \n" << pos_W() << '\n';
         }
 
-        std::shared_ptr<Variable> clone() const override { return std::make_shared<LandmarkVariable>(*this); }
+        std::shared_ptr<Variable> clone() const override { return std::make_shared<PositionVariable>(*this); }
 
     private:
         Eigen::VectorXd pos_W_; // 3D position in world frame
