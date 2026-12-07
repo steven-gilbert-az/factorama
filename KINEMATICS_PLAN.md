@@ -21,28 +21,30 @@
 
 ## Proposed Architecture
 
-### 1. Keep `Variable` timeless; bundle variables in `KinematicState`
-`KinematicState` is a lightweight composite helper (not a `Variable` subclass) holding handles to 1–2 standard factorama variables plus a timestamp:
+### 1. Keep `Variable` timeless; bundle variables + metadata in `KinematicState`
+`KinematicState` is a lightweight composite helper (not a `Variable` subclass) holding handles to 1–2 standard factorama variables plus optional metadata (`time` and known/measured `accel`):
 
 ```cpp
 struct KinematicState
 {
     double time = 0.0;
     std::shared_ptr<Variable> pos;          // required (e.g., LandmarkVariable, PoseVariable, GenericVariable)
-    std::shared_ptr<GenericVariable> vel;   // optional (nullptr for pos-only)
+    std::shared_ptr<GenericVariable> vel;   // optional graph variable (nullptr for pos-only)
+    std::optional<Eigen::VectorXd> accel;   // optional known/measured accel metadata (not a graph variable)
 
     bool has_vel() const { return vel != nullptr; }
+    bool has_accel() const { return accel.has_value(); }
     int pos_dim() const;                    // e.g., 3 for Landmark/Pose, 2 for Pose2D, or vel->size()
 
-    // Convenience: extrapolate forward by dt (with optional known acceleration) for initial guesses
-    Eigen::VectorXd predict_pos(double dt, const Eigen::VectorXd& accel = {}) const;
-    Eigen::VectorXd predict_vel(double dt, const Eigen::VectorXd& accel = {}) const;
+    // Convenience: extrapolate forward by dt (automatically uses accel if present) for initial guesses
+    Eigen::VectorXd predict_pos(double dt) const;
+    Eigen::VectorXd predict_vel(double dt) const;
 };
 ```
 
 Why this works well:
 - `state.pos` is an ordinary variable already owned by `FactorGraph`, so all existing observation/prior factors work unchanged.
-- No extra `acc` state variables bloating the graph when acceleration is either zero-mean process noise or a known/measured input.
+- Known/measured `accel` lives cleanly alongside `time` as optional metadata—no extra graph variables bloating the Hessian, and no extra parameter juggling when calling `connect_kinematics` or `predict_*`.
 - Per-component `set_constant(true)` and `estimate_covariance(state.vel.get(), valid)` work out of the box.
 - Factory helpers (e.g., `KinematicState::create(graph, ...)` using `AUTO_ID` / `emplace_variable`) create and register active components in one call.
 
@@ -59,14 +61,14 @@ Why this works well:
      - Known/measured acceleration $a_{\text{meas}}$: `v2 - v1 - a_meas * dt = 0`
    - Avoids having to allocate a dummy constant `GenericVariable` per timestep just to use `GenericBetweenFactor`.
 
-### 3. Wiring helper: `connect_kinematics(graph, s1, s2, sigmas, measured_accel = {})`
-Computes `dt = s2.time - s1.time` (throwing on `dt <= 0` or mismatched state shapes) and adds the appropriate factors via `graph.emplace_factor<...>`:
+### 3. Wiring helper: `connect_kinematics(graph, s1, s2, sigmas)`
+Computes `dt = s2.time - s1.time` (throwing on `dt <= 0` or mismatched state shapes), reads `s1.accel` / `s2.accel` if set, and adds the appropriate factors via `graph.emplace_factor<...>`:
 
 | Case | Factors added between `s1` and `s2` |
 |---|---|
 | **Pos only** | Smoothness on `pos`: `p2 - p1 = 0` (`sigma_pos`) |
-| **Pos + Vel (no accel input)** | `TrapezoidalIntegrationFactor(p1, p2, v1, v2, dt, sigma_pos)` + `v2 - v1 = 0` (`sigma_vel`) |
-| **Pos + Vel + known/measured `accel`** | `TrapezoidalIntegrationFactor(p1, p2, v1, v2, dt, sigma_pos)` + `v2 - v1 - accel * dt = 0` (`sigma_vel`) |
+| **Pos + Vel (no `accel`)** | `TrapezoidalIntegrationFactor(p1, p2, v1, v2, dt, sigma_pos)` + `v2 - v1 = 0` (`sigma_vel`) |
+| **Pos + Vel + optional `accel` on `s1` (and/or `s2`)** | `TrapezoidalIntegrationFactor(p1, p2, v1, v2, dt, sigma_pos)` + `v2 - v1 - a_avg * dt = 0` (`sigma_vel`, using `0.5 * (*s1.accel + *s2.accel)` when both are set, or `*s1.accel` when only `s1` has it) |
 | **Optional estimated `acc` variable** | Callers can still attach `TrapezoidalIntegrationFactor(v1, v2, a1, a2, dt, sigma_vel)` or `LinearVelocityFactor(v1, v2, a_const, dt, sigma_vel)` directly |
 
 *(Optionally a `KinematicTrajectory` container later if needed—YAGNI until proven otherwise.)*
