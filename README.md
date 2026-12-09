@@ -8,10 +8,10 @@ Available for both **Python** and **C++**.
 ## Features
 
 - **Factor Graph Framework**: Flexible factor graph implementation for bundle adjustment
-- **Variable Types**: Support for 6-DOF poses, 3D landmarks, inverse depth parameterization, and extrinsic calibration
-- **Sparse Matrix Support**: Uses Eigen sparse matrices to speed up computation
-- **Solvers**: Levenberg-Marquardt and Gauss-Newton algorithms
-- **Multiple Factor Types**: Bearing observations, pose priors, relative constraints, and camera-IMU alignment
+- **Variable Types**: 6-DOF poses, 3D positions/landmarks, rotations, inverse depth, and generic N-D variables
+- **Kinematics**: 3D target tracking (`PositionKinematicState`) and 6-DOF ownship trajectories (`PoseKinematicState`) with continuous-time process noise scaling
+- **Robust Kernels & Dynamic Editing**: Built-in `HuberKernel`, `AUTO_ID` / `emplace_*` helpers, and in-place variable/factor removal
+- **Sparse Solvers**: Eigen-based Levenberg-Marquardt and Gauss-Newton with covariance estimation and configurable `ostream` logging
 
 ## Quick Start
 

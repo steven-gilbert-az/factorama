@@ -129,9 +129,6 @@ if(BUILD_EXAMPLES)
     add_executable(example2 examples/02_landmark_triangulation.cpp)
     target_link_libraries(example2 PRIVATE factorama)
 
-    add_executable(random_bench examples/random_benchmarks.cpp)
-    target_link_libraries(random_bench PRIVATE factorama)
-
 endif()
 
 # === Tests ===

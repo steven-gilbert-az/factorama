@@ -31,8 +31,9 @@ This will build the `_factorama` extension module in the build directory.
 
 After building with CMake, you can install the Python package:
 
+From the project root directory:
+
 ```bash
-cd python_bindings
 pip install -e .
 ```
 
@@ -57,11 +58,11 @@ landmark_pos = np.array([10.0, 0.0, 0.0])
 landmark = factorama.PositionVariable(2, landmark_pos)
 graph.add_variable(landmark)
 
-# Add a prior factor
-prior_mean = np.array([0.0, 0.0, 0.0, 0.0, 0.0, 0.0])
-prior_information = np.eye(6) * 10.0
-prior = factorama.GenericPriorFactor(3, robot_pose, prior_mean, prior_information)
-graph.add_factor(prior)
+# Add pose position and orientation priors
+pos_prior = factorama.PosePositionPriorFactor(3, robot_pose, np.zeros(3), 0.1)
+rot_prior = factorama.PoseOrientationPriorFactor(4, robot_pose, np.eye(3), 0.1)
+graph.add_factor(pos_prior)
+graph.add_factor(rot_prior)
 
 # Finalize graph structure
 graph.finalize_structure()

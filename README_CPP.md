@@ -63,7 +63,7 @@ factorama/
 ### Variables
 
 - **PoseVariable**: 6-DOF camera poses with SE(3) parameterization
-- **PositionVariable**: 3D world landmarks in Euclidean space
+- **PositionVariable**: 3D world positions (static landmarks or moving target states)
 - **InverseRangeVariable**: Inverse depth parameterization (1 degree of freedom)
 - **RotationVariable**: Rotation-only variables for calibration
 - **GenericVariable**: Generic N-dimensional linear variable (uses Eigen::VectorXd and MatrixXd to achieve flexibility without over-templatization)
@@ -78,6 +78,18 @@ factorama/
 - **GenericBetweenFactor**: Relative constraints between variables
 - **PosePositionBetweenFactor**: Position-only relative constraints
 - **PoseOrientationBetweenFactor**: Orientation-only relative constraints
+
+### Kinematics
+For multi-timestep trajectories (target tracking, bearings-only tracking, or ownship SLAM/SFM), use the 3D kinematic state helpers rather than wiring velocity factors by hand:
+- **`PositionKinematicState`**: `PositionVariable` + optional 3D world-frame `vel` + optional known world-frame `accel`.
+- **`PoseKinematicState`**: `PoseVariable` + optional 3D world-frame `vel` + optional known `accel` + optional known body-frame `angular_velocity`.
+- **`connect_kinematics(graph, s1, s2, sigmas)`**: Wires `TrapezoidalIntegrationFactor`, `LinearDifferenceFactor`, and (for poses) `OrientationBetweenFactor` using `KinematicSigmas::from_accel_noise(...)` (exact continuous-time WNA scaling on irregular `dt`), `from_pos_random_walk(...)`, or `per_step(...)`.
+
+### Robust Kernels, Auto-ID & Graph Editing
+- **Robust loss**: Attach a `HuberKernel` to any factor via `factor->set_kernel(std::make_shared<HuberKernel>(delta))`.
+- **Auto-ID & emplace**: Pass `AUTO_ID` or use `graph.emplace_variable<T>(...)` / `graph.emplace_factor<T>(...)` to avoid manual ID bookkeeping.
+- **In-place edits**: `remove_factor(id)`, `remove_variable(id)`, and `force_remove_variable(id)` support sliding-window workflows; `SolverCache` reuses pattern analysis across solves when structure is unchanged.
+- **Logging**: Redirect verbose optimizer logs with `optimizer.set_logger(&stream)` (or `nullptr` to silence), and pass `std::ostream&` to `print_structure`, `print_variables`, `detailed_factor_test`, and `print_all_covariances`.
 
 ### Optimization
 

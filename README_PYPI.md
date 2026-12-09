@@ -56,7 +56,7 @@ optimizer.setup(graph, settings)
 optimizer.optimize()
 ```
 
-**[→ Complete runnable example: examples/basic_localization.py](examples/basic_localization.py)**
+**[→ Complete runnable example: examples/python_example1.py](examples/python_example1.py)**
 
 ### Bundle Adjustment with Multiple Views
 
@@ -92,7 +92,7 @@ optimizer.optimize()
 PlotFactorGraph(graph)
 ```
 
-**[→ Complete runnable example: examples/bundle_adjustment.py](examples/bundle_adjustment.py)**
+**[→ Complete runnable example: examples/python_example2.py](examples/python_example2.py)**
 
 ### Inverse Depth Parameterization
 
@@ -147,7 +147,7 @@ rotation_matrix = pose.dcm_CW()
 ```
 
 ### PositionVariable
-Represents 3D landmarks with 3 DOF
+Represents 3D world positions (static landmarks or moving targets) with 3 DOF
 ```python
 from factorama import PositionVariable
 
@@ -199,6 +199,29 @@ inverse_depth = inv_range.inverse_range()
 - **GenericBetweenFactor**: Relative constraints between any variable types
 - **PosePositionBetweenFactor**: Position-only relative constraints between poses
 - **PoseOrientationBetweenFactor**: Orientation-only relative constraints between poses
+
+## Kinematics, Robust Kernels & Graph Editing
+
+### 3D Kinematics
+```python
+import numpy as np
+import factorama
+
+graph = factorama.FactorGraph()
+g = np.array([0.0, 0.0, -9.81])
+
+s0 = factorama.PositionKinematicState.create(graph, 0.0, np.array([0.0, 0.0, 1.0]), np.array([2.0, 0.0, 5.0]), g)
+s1 = factorama.PositionKinematicState.create(graph, 0.5, s0.predict_pos(0.5), s0.predict_vel(0.5), g)
+
+sigmas = factorama.KinematicSigmas.from_accel_noise(0.05)
+factorama.connect_kinematics(graph, s0, s1, sigmas)
+```
+Use `PoseKinematicState` for 6-DOF ownship trajectories (with optional body-frame `angular_velocity` and `sigma_angular_rate`).
+
+### Robust Kernels, Auto-ID & Editing
+- **Robust loss:** `factor.set_kernel(factorama.HuberKernel(delta))`
+- **Auto-ID:** `graph.emplace_variable(factorama.PositionVariable, pos)` / `graph.emplace_factor(...)` (or pass `factorama.AUTO_ID`)
+- **In-place editing:** `graph.remove_factor(id)`, `graph.remove_variable(id)`, `graph.force_remove_variable(id)`
 
 ## Optimization
 
