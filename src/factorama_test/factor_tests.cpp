@@ -3048,6 +3048,90 @@ TEST_CASE("CoordinateTransformFactor: non-trivial transform")
     }
 }
 
+TEST_CASE("CoordinateTransformFactor: explicit PositionOnly, RotationOnly, PositionAndRotation modes")
+{
+    const Eigen::Matrix3d dcm_AB = ExpMapSO3(Eigen::Vector3d(0.3, -0.5, 0.7));
+    auto rot_AB = std::make_shared<RotationVariable>(0, dcm_AB);
+    auto B_origin_A = std::make_shared<GenericVariable>(1, Eigen::Vector3d(10.0, -4.0, 2.5));
+    Eigen::VectorXd s_vec(1);
+    s_vec << 2.5;
+    auto scale_AB = std::make_shared<GenericVariable>(2, s_vec);
+
+    const Eigen::Vector3d pos_B(1.2, -0.8, 3.0);
+    const Eigen::Matrix3d dcm_CB = ExpMapSO3(Eigen::Vector3d(-0.2, 0.4, -0.6));
+    const Eigen::Vector3d pos_A_exact = 2.5 * dcm_AB * pos_B + B_origin_A->value();
+    const Eigen::Matrix3d dcm_CA_exact = dcm_CB * dcm_AB.transpose();
+
+    auto pose_A = std::make_shared<PoseVariable>(3, pos_A_exact + Eigen::Vector3d(0.3, -0.2, 0.1),
+                                                 ExpMapSO3(Eigen::Vector3d(0.05, -0.08, 0.04)) * dcm_CA_exact);
+    auto pose_B = std::make_shared<PoseVariable>(4, pos_B, dcm_CB);
+    auto gps_A = std::make_shared<PositionVariable>(5, pos_A_exact + Eigen::Vector3d(-0.2, 0.4, 0.1));
+    auto gen_pos = std::make_shared<GenericVariable>(6, pos_A_exact);
+    auto rot_A = std::make_shared<RotationVariable>(7, pose_A->dcm_CW());
+
+    auto check_jacobians = [](CoordinateTransformFactor& fac) {
+        std::vector<Eigen::MatrixXd> J_a, J_n;
+        fac.compute_jacobians(J_a);
+        ComputeNumericalJacobians(fac, J_n);
+        REQUIRE(J_a.size() == J_n.size());
+        for (size_t i = 0; i < J_a.size(); ++i) {
+            CAPTURE(i);
+            REQUIRE(J_a[i].rows() == J_n[i].rows());
+            REQUIRE(J_a[i].cols() == J_n[i].cols());
+            REQUIRE((J_a[i] - J_n[i]).norm() < 1e-5);
+        }
+    };
+
+    SECTION("PositionOnly accepts PositionVariable <-> PoseVariable and 3D GenericVariable")
+    {
+        CoordinateTransformFactor f_gps(10, rot_AB.get(), B_origin_A.get(), scale_AB.get(),
+                                        gps_A.get(), pose_B.get(), 1.5, CoordinateTransformType::PositionOnly);
+        REQUIRE(f_gps.transform_type() == CoordinateTransformType::PositionOnly);
+        REQUIRE(f_gps.residual_size() == 3);
+        REQUIRE(f_gps.variables().size() == 5);
+        check_jacobians(f_gps);
+
+        CoordinateTransformFactor f_gen(11, rot_AB.get(), B_origin_A.get(), scale_AB.get(),
+                                        gen_pos.get(), pose_B.get(), 0.5, CoordinateTransformType::PositionOnly);
+        REQUIRE(f_gen.compute_residual().norm() < 1e-9);
+    }
+
+    SECTION("RotationOnly accepts PoseVariable and RotationVariable without origin/scale")
+    {
+        CoordinateTransformFactor f_rot(12, rot_AB.get(), rot_A.get(), pose_B.get(), 0.25);
+        REQUIRE(f_rot.transform_type() == CoordinateTransformType::RotationOnly);
+        REQUIRE(f_rot.residual_size() == 3);
+        REQUIRE(f_rot.variables().size() == 3);
+        check_jacobians(f_rot);
+    }
+
+    SECTION("PositionAndRotation enforces 6D pose transform with separate pos/angle sigmas")
+    {
+        CoordinateTransformFactor f_full(13, rot_AB.get(), B_origin_A.get(), scale_AB.get(),
+                                         pose_A.get(), pose_B.get(), 0.8,
+                                         CoordinateTransformType::PositionAndRotation, 0.2);
+        REQUIRE(f_full.transform_type() == CoordinateTransformType::PositionAndRotation);
+        REQUIRE(f_full.residual_size() == 6);
+        REQUIRE(f_full.variables().size() == 5);
+        check_jacobians(f_full);
+    }
+
+    SECTION("Constructor validates incompatible variable types")
+    {
+        REQUIRE_THROWS_AS(
+            CoordinateTransformFactor(14, rot_AB.get(), B_origin_A.get(), scale_AB.get(),
+                                      rot_A.get(), pose_B.get(), 1.0, CoordinateTransformType::PositionOnly),
+            std::invalid_argument);
+        REQUIRE_THROWS_AS(
+            CoordinateTransformFactor(15, rot_AB.get(), gps_A.get(), pose_B.get(), 0.5),
+            std::invalid_argument);
+        REQUIRE_THROWS_AS(
+            CoordinateTransformFactor(16, rot_AB.get(), B_origin_A.get(), scale_AB.get(),
+                                      gps_A.get(), pose_B.get(), 1.0, CoordinateTransformType::PositionAndRotation, 0.2),
+            std::invalid_argument);
+    }
+}
+
 
 // =============================================================================
 // Kinematics Factor Tests
