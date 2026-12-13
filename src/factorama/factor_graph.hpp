@@ -144,6 +144,13 @@ namespace factorama
         const std::vector<std::shared_ptr<Factor>>& get_all_factors() const;
 
         /**
+         * @brief Return all factors currently in the graph that reference the given variable ID
+         * @param variable_id Variable ID to query
+         * @return Vector of attached factors in graph insertion order
+         */
+        std::vector<std::shared_ptr<Factor>> get_factors_for_variable(int variable_id) const;
+
+        /**
          * @brief Get current variable values as a single vector
          * @return Concatenated vector of all variable values
          */

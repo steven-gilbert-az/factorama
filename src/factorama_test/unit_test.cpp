@@ -3,6 +3,7 @@
 // Random things
 #include "factorama_test/test_utils.hpp"
 #include "factorama/factor_graph.hpp"
+#include "factorama/sparse_optimizer.hpp"
 #include "factorama/random_utils.hpp"
 #include "factorama/numerical_jacobian.hpp"
 
@@ -600,4 +601,57 @@ TEST_CASE("FactorGraph ID Collision Detection", "[factor_graph][error_handling]"
         auto factor3 = std::make_shared<BearingObservationFactor>(11, pose.get(), landmark.get(), bearing, 1.0);
         REQUIRE_NOTHROW(graph.add_factor(factor3));
     }
+}
+
+
+TEST_CASE("FactorGraph adjacency query and Factor::set_enabled", "[factor_graph][factor]")
+{
+    auto graph = std::make_shared<FactorGraph>();
+    auto x1 = graph->emplace_variable<PositionVariable>(Eigen::Vector3d::Zero());
+    auto x2 = graph->emplace_variable<PositionVariable>(Eigen::Vector3d::Zero());
+
+    auto f_prior1 = graph->emplace_factor<GenericPriorFactor>(x1.get(), Eigen::Vector3d(1.0, 2.0, 3.0), 1.0);
+    auto f_outlier = graph->emplace_factor<GenericPriorFactor>(x1.get(), Eigen::Vector3d(100.0, 100.0, 100.0), 0.1);
+    auto diff_var = graph->emplace_variable<GenericVariable>(Eigen::Vector3d(1.0, 0.0, 0.0));
+    diff_var->set_constant(true);
+    auto f_between = graph->emplace_factor<GenericBetweenFactor>(x1.get(), x2.get(), diff_var.get(), 1.0);
+
+    // Adjacency query
+    auto x1_factors = graph->get_factors_for_variable(x1->id());
+    REQUIRE(x1_factors.size() == 3);
+    auto x2_factors = graph->get_factors_for_variable(x2->id());
+    REQUIRE(x2_factors.size() == 1);
+    REQUIRE(x2_factors[0]->id() == f_between->id());
+    REQUIRE(graph->get_factors_for_variable(99999).empty());
+
+    // Disable outlier factor without removing it from the graph
+    REQUIRE(f_outlier->is_enabled());
+    f_outlier->set_enabled(false);
+    REQUIRE(!f_outlier->is_enabled());
+
+    graph->finalize_structure();
+    // Dense and sparse Jacobians both zero disabled rows identically
+    const Eigen::MatrixXd J_dense = graph->compute_full_jacobian_matrix();
+    const Eigen::MatrixXd J_sparse = Eigen::MatrixXd(graph->compute_sparse_jacobian_matrix());
+    REQUIRE((J_dense - J_sparse).norm() < 1e-12);
+
+    OptimizerSettings settings;
+    settings.method = OptimizerMethod::GaussNewton;
+    settings.verbose = false;
+    SparseOptimizer opt;
+    opt.setup(graph, settings);
+    opt.optimize();
+    REQUIRE(opt.current_stats_.status == OptimizerStatus::SUCCESS);
+    REQUIRE((x1->pos_W() - Eigen::Vector3d(1.0, 2.0, 3.0)).norm() < 1e-8);
+    REQUIRE((x2->pos_W() - Eigen::Vector3d(2.0, 2.0, 3.0)).norm() < 1e-8);
+
+    // Re-enable without rebuilding graph structure and re-solve
+    f_outlier->set_enabled(true);
+    opt.optimize();
+    REQUIRE(opt.current_stats_.status == OptimizerStatus::SUCCESS);
+    REQUIRE(x1->pos_W().x() > 90.0);
+
+    // Adjacency updates after removal
+    graph->remove_factor(f_outlier->id());
+    REQUIRE(graph->get_factors_for_variable(x1->id()).size() == 2);
 }

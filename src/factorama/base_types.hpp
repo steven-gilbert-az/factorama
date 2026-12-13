@@ -236,6 +236,10 @@ namespace factorama
         void set_kernel(std::shared_ptr<ResidualKernel> kernel) { kernel_ = std::move(kernel); }
         const std::shared_ptr<ResidualKernel> &kernel() const { return kernel_; }
 
+        /// Enable or disable this factor's contribution to residuals, Jacobians, and cost without removing it.
+        void set_enabled(bool enabled) { enabled_ = enabled; }
+        bool is_enabled() const { return enabled_; }
+
         /// Set isotropic scalar standard deviation (overrides any previous noise model).
         void set_sigma(double sigma);
 
@@ -322,6 +326,7 @@ namespace factorama
 
         std::shared_ptr<ResidualKernel> kernel_; // Nullptr - no kernel
         NoiseWeight noise_weight_ = 1.0;
+        bool enabled_ = true;
 
     private:
         void apply_noise_weight(Eigen::Ref<Eigen::VectorXd> result) const

@@ -187,6 +187,10 @@ namespace factorama
 
         for (const auto &plan : factor_plans_) {
             auto segment = result.segment(plan.residual_index, plan.residual_dim);
+            if (!plan.factor->is_enabled()) {
+                segment.setZero();
+                continue;
+            }
             plan.factor->compute_residual(segment);
 
             const double squared_norm = segment.squaredNorm();
@@ -207,6 +211,14 @@ namespace factorama
 
         for (size_t plan_index = 0; plan_index < factor_plans_.size(); ++plan_index) {
             const FactorPlan &plan = factor_plans_[plan_index];
+            if (!plan.factor->is_enabled()) {
+                for (const auto &block : plan.blocks) {
+                    for (int c = 0; c < block.cols; ++c) {
+                        std::fill(values + block.value_base[c], values + block.value_base[c] + block.rows, 0.0);
+                    }
+                }
+                continue;
+            }
             std::vector<Eigen::MatrixXd> &jacobians = jacobians_scratch_[plan_index];
 
             plan.factor->compute_jacobians(jacobians);

@@ -139,6 +139,20 @@ namespace factorama
         return factors_;
     }
 
+    std::vector<std::shared_ptr<Factor>> FactorGraph::get_factors_for_variable(int variable_id) const
+    {
+        std::vector<std::shared_ptr<Factor>> result;
+        for (const auto& factor : factors_) {
+            for (const Variable *var : factor->variables()) {
+                if (var != nullptr && var->id() == variable_id) {
+                    result.push_back(factor);
+                    break;
+                }
+            }
+        }
+        return result;
+    }
+
     Eigen::VectorXd FactorGraph::get_variable_vector() const
     {
         Eigen::VectorXd x(num_values());
@@ -236,6 +250,11 @@ namespace factorama
             auto factor_placement = it.second;
             const auto& factor = factor_placement.factor;
             const int row_offset = factor_placement.residual_index;
+
+            if (!factor->is_enabled()) {
+                cached_jacobian_.middleRows(row_offset, factor_placement.residual_dim).setZero();
+                continue;
+            }
 
             std::vector<Eigen::MatrixXd> jacobians;
             factor->compute_jacobians(jacobians);
