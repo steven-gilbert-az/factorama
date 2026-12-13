@@ -160,6 +160,7 @@ namespace factorama
         optimization_complete_ = false;
         residual1_valid_ = false;
         cached_hessian_valid_for_covariance_est_ = false;
+        selected_inverse_.clear();
     }
 
     void SparseOptimizer::optimize()
@@ -167,6 +168,9 @@ namespace factorama
         if (!graph_) {
             throw std::runtime_error("[SparseOptimizer] No factor graph set.");
         }
+
+        cached_hessian_valid_for_covariance_est_ = false;
+        selected_inverse_.clear();
 
         // Ensure the graph structure is finalized before we build the normal equations
         if (!graph_->is_structure_finalized()) {
@@ -588,8 +592,8 @@ namespace factorama
 
         const auto t_start = std::chrono::steady_clock::now();
 
-        // Step 1: Get the sparse jacobian
-        const Eigen::SparseMatrix<double>& J = graph_->sparse_jacobian();
+        // Step 1: Evaluate the sparse Jacobian at the final converged state
+        const Eigen::SparseMatrix<double>& J = graph_->compute_sparse_jacobian_matrix();
 
         // Step 2: compute Hessian
         cached_hessian_ = J.transpose() * J;
@@ -616,6 +620,7 @@ namespace factorama
             // Note: We still allow covariance estimation to proceed, but warn the user
         }
 
+        compute_selected_inverse();
         cached_hessian_valid_for_covariance_est_ = true;
 
         if (should_log()) {
@@ -627,6 +632,101 @@ namespace factorama
             *log_stream_ << "estimate covariance" << std::endl;
             *log_stream_ << "  Total time:            " << micros(t_end - t_start) << " us\n";
         }
+    }
+
+    void SparseOptimizer::compute_selected_inverse()
+    {
+        selected_inverse_.clear();
+        const int n = static_cast<int>(cached_hessian_.rows());
+        if (n <= 0 || solver_cache_.info() != Eigen::Success) {
+            return;
+        }
+
+        const Eigen::SparseMatrix<double> Ls = solver_cache_.matrixL();
+        const Eigen::VectorXd D = solver_cache_.vectorD();
+        const auto& perm_indices = solver_cache_.permutationP().indices();
+        if (Ls.rows() != n || Ls.cols() != n || D.size() != n || perm_indices.size() != n) {
+            return;
+        }
+
+        // Copy permutation mapping: unpermuted index r -> permuted index perm[r]
+        selected_inverse_.n = n;
+        selected_inverse_.perm.resize(static_cast<size_t>(n));
+        for (int r = 0; r < n; ++r) {
+            selected_inverse_.perm[static_cast<size_t>(r)] = perm_indices[r];
+        }
+
+        // Extract strict lower triangle of L into CSC (row > col, sorted ascending per column)
+        selected_inverse_.outer.resize(static_cast<size_t>(n + 1), 0);
+        const size_t est_nnz = static_cast<size_t>(std::max<Eigen::Index>(0, Ls.nonZeros() - n));
+        selected_inverse_.rows.reserve(est_nnz);
+        std::vector<double> l_vals;
+        l_vals.reserve(est_nnz);
+
+        for (int j = 0; j < n; ++j) {
+            selected_inverse_.outer[static_cast<size_t>(j)] = static_cast<int>(selected_inverse_.rows.size());
+            for (Eigen::SparseMatrix<double>::InnerIterator it(Ls, j); it; ++it) {
+                const int r = static_cast<int>(it.row());
+                if (r > j) {
+                    selected_inverse_.rows.push_back(r);
+                    l_vals.push_back(it.value());
+                }
+            }
+        }
+        selected_inverse_.outer[static_cast<size_t>(n)] = static_cast<int>(selected_inverse_.rows.size());
+
+        selected_inverse_.values.assign(selected_inverse_.rows.size(), 0.0);
+        selected_inverse_.diag.assign(static_cast<size_t>(n), 0.0);
+
+        // Takahashi recursion: compute Z = (L D L^T)^-1 on the sparsity pattern of L, i = n-1 .. 0
+        std::vector<double> z_col_scratch;
+        for (int i = n - 1; i >= 0; --i) {
+            const double di = D[i];
+            if (!std::isfinite(di) || std::abs(di) < 1e-18) {
+                selected_inverse_.clear();
+                return;
+            }
+
+            const int start = selected_inverse_.outer[static_cast<size_t>(i)];
+            const int end = selected_inverse_.outer[static_cast<size_t>(i + 1)];
+            const int m = end - start;
+            z_col_scratch.assign(static_cast<size_t>(m), 0.0);
+
+            for (int a = 0; a < m; ++a) {
+                const int col = selected_inverse_.rows[static_cast<size_t>(start + a)];
+                const double l_a = l_vals[static_cast<size_t>(start + a)];
+                z_col_scratch[static_cast<size_t>(a)] += l_a * selected_inverse_.diag[static_cast<size_t>(col)];
+
+                int p_col = selected_inverse_.outer[static_cast<size_t>(col)];
+                const int p_col_end = selected_inverse_.outer[static_cast<size_t>(col + 1)];
+                for (int b = a + 1; b < m; ++b) {
+                    const int row = selected_inverse_.rows[static_cast<size_t>(start + b)];
+                    while (p_col < p_col_end && selected_inverse_.rows[static_cast<size_t>(p_col)] < row) {
+                        ++p_col;
+                    }
+                    if (p_col < p_col_end && selected_inverse_.rows[static_cast<size_t>(p_col)] == row) {
+                        const double z_rc = selected_inverse_.values[static_cast<size_t>(p_col)];
+                        z_col_scratch[static_cast<size_t>(a)] += l_vals[static_cast<size_t>(start + b)] * z_rc;
+                        z_col_scratch[static_cast<size_t>(b)] += l_a * z_rc;
+                    }
+                }
+            }
+
+            double diag_sum = 0.0;
+            for (int a = 0; a < m; ++a) {
+                const double z_ji = -z_col_scratch[static_cast<size_t>(a)];
+                selected_inverse_.values[static_cast<size_t>(start + a)] = z_ji;
+                diag_sum += l_vals[static_cast<size_t>(start + a)] * z_ji;
+            }
+            const double z_ii = (1.0 / di) - diag_sum;
+            if (!std::isfinite(z_ii)) {
+                selected_inverse_.clear();
+                return;
+            }
+            selected_inverse_.diag[static_cast<size_t>(i)] = z_ii;
+        }
+
+        selected_inverse_.valid = true;
     }
 
     Eigen::MatrixXd SparseOptimizer::estimate_covariance(const Variable *variable, bool& covariance_valid)
@@ -660,11 +760,8 @@ namespace factorama
             return Eigen::MatrixXd();
         }
 
-        int var_id = variable->id();
-
-        bool var_valid;
-        auto placement = graph_->variable_placement(var_id, var_valid);
-
+        bool var_valid = false;
+        const auto placement = graph_->variable_placement(variable->id(), var_valid);
         if (!var_valid) {
             if (should_log()) {
                 *log_stream_ << "variable placement not found" << std::endl;
@@ -672,40 +769,118 @@ namespace factorama
             return Eigen::MatrixXd();
         }
 
-        // Given the placement, grab the indices into the hessian
-        int total_hessian_size = cached_hessian_.rows();
-        int variable_size = placement.dim;
-        Eigen::MatrixXd B = Eigen::MatrixXd::Zero(total_hessian_size, variable_size);
+        const int variable_size = placement.dim;
+        Eigen::MatrixXd P(variable_size, variable_size);
+        bool all_in_selected_inverse = selected_inverse_.valid;
 
-        for (int i = 0; i < variable_size; i++) {
-            B(placement.index + i, i) = 1.0;
-        }
-        Eigen::MatrixXd X = solver_cache_.solve(B);
-
-        if (solver_cache_.info() != Eigen::Success) {
-            if (should_log()) {
-                *log_stream_ << "get covariance for variable " + variable->name() + ", solve failed" << std::endl;
+        if (all_in_selected_inverse) {
+            for (int r = 0; r < variable_size && all_in_selected_inverse; ++r) {
+                const int qr = selected_inverse_.perm[static_cast<size_t>(placement.index + r)];
+                P(r, r) = selected_inverse_.diag[static_cast<size_t>(qr)];
+                for (int c = r + 1; c < variable_size; ++c) {
+                    const int qc = selected_inverse_.perm[static_cast<size_t>(placement.index + c)];
+                    double val = 0.0;
+                    if (!selected_inverse_.lookup_permuted(qr, qc, val)) {
+                        all_in_selected_inverse = false;
+                        break;
+                    }
+                    P(r, c) = val;
+                    P(c, r) = val;
+                }
             }
-            return Eigen::MatrixXd();
         }
 
-        Eigen::MatrixXd P = X.block(placement.index, 0, variable_size, variable_size);
+        if (!all_in_selected_inverse) {
+            const int total_hessian_size = static_cast<int>(cached_hessian_.rows());
+            Eigen::MatrixXd B = Eigen::MatrixXd::Zero(total_hessian_size, variable_size);
+            for (int i = 0; i < variable_size; i++) {
+                B(placement.index + i, i) = 1.0;
+            }
+            Eigen::MatrixXd X = solver_cache_.solve(B);
+            if (solver_cache_.info() != Eigen::Success) {
+                if (should_log()) {
+                    *log_stream_ << "get covariance for variable " + variable->name() + ", solve failed" << std::endl;
+                }
+                return Eigen::MatrixXd();
+            }
+            P = X.block(placement.index, 0, variable_size, variable_size);
+        }
 
         if (!P.allFinite()) {
             return Eigen::MatrixXd();
         }
 
-        double max_diag = P.diagonal().maxCoeff();
-
-        if (max_diag > 1e12) {
+        if (P.diagonal().maxCoeff() > 1e12) {
             return Eigen::MatrixXd();
         }
 
-        // TODO: Check P for nan, inf, and outlandishly large values.
+        covariance_valid = true;
+        P = 0.5 * (P + P.transpose());
+        return P;
+    }
+
+    Eigen::MatrixXd SparseOptimizer::estimate_covariance(const Variable *var_a, const Variable *var_b,
+                                                         bool& covariance_valid)
+    {
+        if (var_a == var_b) {
+            return estimate_covariance(var_a, covariance_valid);
+        }
+
+        covariance_valid = false;
+        if (var_a == nullptr || var_b == nullptr) {
+            return Eigen::MatrixXd();
+        }
+        if (var_a->is_constant() || var_a->size() == 0 || var_b->is_constant() || var_b->size() == 0) {
+            return Eigen::MatrixXd();
+        }
+        if (!optimization_complete_ || !cached_hessian_valid_for_covariance_est_ ||
+            cached_hessian_.rows() == 0 || cached_hessian_.cols() == 0) {
+            return Eigen::MatrixXd();
+        }
+
+        bool valid_a = false, valid_b = false;
+        const auto place_a = graph_->variable_placement(var_a->id(), valid_a);
+        const auto place_b = graph_->variable_placement(var_b->id(), valid_b);
+        if (!valid_a || !valid_b) {
+            return Eigen::MatrixXd();
+        }
+
+        Eigen::MatrixXd P(place_a.dim, place_b.dim);
+        bool all_in_selected_inverse = selected_inverse_.valid;
+
+        if (all_in_selected_inverse) {
+            for (int r = 0; r < place_a.dim && all_in_selected_inverse; ++r) {
+                const int qr = selected_inverse_.perm[static_cast<size_t>(place_a.index + r)];
+                for (int c = 0; c < place_b.dim; ++c) {
+                    const int qc = selected_inverse_.perm[static_cast<size_t>(place_b.index + c)];
+                    double val = 0.0;
+                    if (!selected_inverse_.lookup_permuted(qr, qc, val)) {
+                        all_in_selected_inverse = false;
+                        break;
+                    }
+                    P(r, c) = val;
+                }
+            }
+        }
+
+        if (!all_in_selected_inverse) {
+            const int total_hessian_size = static_cast<int>(cached_hessian_.rows());
+            Eigen::MatrixXd B = Eigen::MatrixXd::Zero(total_hessian_size, place_b.dim);
+            for (int i = 0; i < place_b.dim; ++i) {
+                B(place_b.index + i, i) = 1.0;
+            }
+            Eigen::MatrixXd X = solver_cache_.solve(B);
+            if (solver_cache_.info() != Eigen::Success) {
+                return Eigen::MatrixXd();
+            }
+            P = X.block(place_a.index, 0, place_a.dim, place_b.dim);
+        }
+
+        if (!P.allFinite() || P.cwiseAbs().maxCoeff() > 1e12) {
+            return Eigen::MatrixXd();
+        }
 
         covariance_valid = true;
-        // Normalize P to be symmetric
-        P = 0.5 * (P + P.transpose());
         return P;
     }
 

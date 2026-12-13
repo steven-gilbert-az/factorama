@@ -2,6 +2,10 @@
 #include <catch2/catch_test_macros.hpp>
 #include <cmath>
 #include "factorama/sparse_optimizer.hpp"
+#include "factorama/generic_variable.hpp"
+#include "factorama/orientation_between_factor.hpp"
+#include "factorama/pose_prior_factors.hpp"
+#include "factorama/pose_between_factors.hpp"
 #include "factorama/factor_graph.hpp"
 #include "factorama/kernels.hpp"
 #include "factorama/bearing_observation_factor.hpp"
@@ -277,4 +281,89 @@ TEST_CASE("SparseOptimizer set_logger and ostream print helpers redirect output"
     opt.setup(graph, settings);
     opt.optimize();
     REQUIRE(opt.current_stats_.status == OptimizerStatus::SUCCESS);
+}
+
+
+TEST_CASE("SparseOptimizer selected-inverse and cross-variable covariance match dense inverse", "[optimizer][covariance]")
+{
+    auto graph = std::make_shared<FactorGraph>();
+
+    // Chain of 4 poses + 3 landmarks so both adjacent (in-pattern) and distant (out-of-pattern) pairs exist
+    auto p0 = graph->emplace_variable<PoseVariable>(Eigen::Vector3d(0.0, 0.0, 0.0), Eigen::Matrix3d::Identity());
+    auto p1 = graph->emplace_variable<PoseVariable>(Eigen::Vector3d(2.0, 0.2, 0.1), ExpMapSO3(Eigen::Vector3d(0.02, -0.03, 0.05)));
+    auto p2 = graph->emplace_variable<PoseVariable>(Eigen::Vector3d(4.1, -0.1, 0.2), ExpMapSO3(Eigen::Vector3d(-0.01, 0.04, -0.02)));
+    auto p3 = graph->emplace_variable<PoseVariable>(Eigen::Vector3d(6.0, 0.3, -0.1), ExpMapSO3(Eigen::Vector3d(0.03, 0.01, 0.04)));
+
+    auto lm0 = graph->emplace_variable<PositionVariable>(Eigen::Vector3d(1.0, 2.0, 5.0));
+    auto lm1 = graph->emplace_variable<PositionVariable>(Eigen::Vector3d(3.0, -1.5, 6.0));
+    auto lm2 = graph->emplace_variable<PositionVariable>(Eigen::Vector3d(5.0, 1.8, 5.5));
+
+    // Anchor p0 with separate position + orientation priors (tests uncoupled-component fallback on p0 if needed)
+    graph->emplace_factor<PosePositionPriorFactor>(p0.get(), p0->pos_W(), 0.1);
+    graph->emplace_factor<PoseOrientationPriorFactor>(p0.get(), p0->dcm_CW(), 0.05);
+
+    auto d01 = graph->emplace_variable<GenericVariable>(p1->pos_W() - p0->pos_W());
+    auto d12 = graph->emplace_variable<GenericVariable>(p2->pos_W() - p1->pos_W());
+    auto d23 = graph->emplace_variable<GenericVariable>(p3->pos_W() - p2->pos_W());
+    d01->set_constant(true);
+    d12->set_constant(true);
+    d23->set_constant(true);
+    graph->emplace_factor<PosePositionBetweenFactor>(p0.get(), p1.get(), d01.get(), 0.2, true);
+    graph->emplace_factor<PosePositionBetweenFactor>(p1.get(), p2.get(), d12.get(), 0.2, true);
+    graph->emplace_factor<PosePositionBetweenFactor>(p2.get(), p3.get(), d23.get(), 0.2, true);
+
+    graph->emplace_factor<OrientationBetweenFactor>(p0.get(), p1.get(), p1->dcm_CW() * p0->dcm_CW().transpose(), 0.1);
+    graph->emplace_factor<OrientationBetweenFactor>(p1.get(), p2.get(), p2->dcm_CW() * p1->dcm_CW().transpose(), 0.1);
+    graph->emplace_factor<OrientationBetweenFactor>(p2.get(), p3.get(), p3->dcm_CW() * p2->dcm_CW().transpose(), 0.1);
+
+    auto add_obs = [&](const std::shared_ptr<PoseVariable>& pose, const std::shared_ptr<PositionVariable>& lm) {
+        Eigen::Vector3d b = (pose->dcm_CW() * (lm->pos_W() - pose->pos_W())).normalized();
+        graph->emplace_factor<BearingObservationFactor>(pose.get(), lm.get(), b, 0.02);
+    };
+    add_obs(p0, lm0); add_obs(p1, lm0); add_obs(p2, lm0);
+    add_obs(p1, lm1); add_obs(p2, lm1); add_obs(p3, lm1);
+    add_obs(p2, lm2); add_obs(p3, lm2);
+    graph->emplace_factor<GenericPriorFactor>(lm2.get(), lm2->pos_W(), 0.5);
+
+    graph->finalize_structure();
+    OptimizerSettings settings;
+    settings.method = OptimizerMethod::LevenbergMarquardt;
+    settings.verbose = false;
+
+    SparseOptimizer opt;
+    opt.setup(graph, settings);
+    opt.optimize();
+    REQUIRE(opt.current_stats_.status == OptimizerStatus::SUCCESS);
+
+    // Reference: exact dense inverse of H = J^T J
+    const Eigen::MatrixXd J = graph->compute_full_jacobian_matrix();
+    const Eigen::MatrixXd H = J.transpose() * J;
+    const Eigen::MatrixXd Sigma_dense = H.inverse();
+
+    opt.prepare_to_estimate_covariances();
+
+    std::vector<Variable *> vars = {p0.get(), p1.get(), p2.get(), p3.get(), lm0.get(), lm1.get(), lm2.get()};
+    for (Variable *va : vars) {
+        bool pa_ok = false;
+        const auto pa = graph->variable_placement(va->id(), pa_ok);
+        REQUIRE(pa_ok);
+
+        bool valid = false;
+        const Eigen::MatrixXd cov_aa = opt.estimate_covariance(va, valid);
+        REQUIRE(valid);
+        const Eigen::MatrixXd expected_aa = Sigma_dense.block(pa.index, pa.index, pa.dim, pa.dim);
+        REQUIRE((cov_aa - expected_aa).norm() < 1e-8);
+
+        for (Variable *vb : vars) {
+            bool pb_ok = false;
+            const auto pb = graph->variable_placement(vb->id(), pb_ok);
+            REQUIRE(pb_ok);
+
+            bool cross_valid = false;
+            const Eigen::MatrixXd cov_ab = opt.estimate_covariance(va, vb, cross_valid);
+            REQUIRE(cross_valid);
+            const Eigen::MatrixXd expected_ab = Sigma_dense.block(pa.index, pb.index, pa.dim, pb.dim);
+            REQUIRE((cov_ab - expected_ab).norm() < 1e-8);
+        }
+    }
 }

@@ -753,9 +753,15 @@ class SparseOptimizer:
     initial_stats: OptimizerStats
     def __init__(self) -> None:
         ...
+    @typing.overload
     def estimate_covariance(self, variable: Variable) -> tuple[typing.Annotated[numpy.typing.NDArray[numpy.float64], "[m, n]"], bool]:
         """
         Estimate covariance matrix for a specific variable, returns (matrix, valid)
+        """
+    @typing.overload
+    def estimate_covariance(self, var_a: Variable, var_b: Variable) -> tuple[typing.Annotated[numpy.typing.NDArray[numpy.float64], "[m, n]"], bool]:
+        """
+        Estimate cross-covariance block Cov(var_a, var_b), returns (matrix, valid)
         """
     def optimize(self) -> None:
         ...

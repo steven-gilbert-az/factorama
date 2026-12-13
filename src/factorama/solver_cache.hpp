@@ -45,6 +45,11 @@ namespace factorama
         Eigen::MatrixXd solve(const Eigen::MatrixXd& b) const { return solver_.solve(b); }
 
         Eigen::VectorXd vectorD() const { return solver_.vectorD(); }
+        Eigen::SparseMatrix<double> matrixL() const { return solver_.matrixL(); }
+        const Eigen::PermutationMatrix<Eigen::Dynamic, Eigen::Dynamic, int>& permutationP() const
+        {
+            return solver_.permutationP();
+        }
 
         int pattern_analysis_count() const { return pattern_analysis_count_; }
 

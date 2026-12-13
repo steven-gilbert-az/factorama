@@ -480,6 +480,12 @@ PYBIND11_MODULE(_factorama, m) {
             return std::make_tuple(result, valid);
         }, "Estimate covariance matrix for a specific variable, returns (matrix, valid)",
            py::arg("variable"))
+        .def("estimate_covariance", [](factorama::SparseOptimizer& self, const factorama::Variable* var_a, const factorama::Variable* var_b) {
+            bool valid = false;
+            auto result = self.estimate_covariance(var_a, var_b, valid);
+            return std::make_tuple(result, valid);
+        }, "Estimate cross-covariance block Cov(var_a, var_b), returns (matrix, valid)",
+           py::arg("var_a"), py::arg("var_b"))
         .def("print_all_covariances",
              [](factorama::SparseOptimizer& optimizer) { optimizer.print_all_covariances(std::cout); })
         .def("settings", &factorama::SparseOptimizer::settings, py::return_value_policy::reference)

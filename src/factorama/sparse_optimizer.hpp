@@ -138,6 +138,15 @@ namespace factorama
         Eigen::MatrixXd estimate_covariance(const Variable *variable, bool& valid_out);
 
         /**
+         * @brief Estimate cross-covariance block Cov(var_a, var_b) between two variables
+         * @param var_a Row variable (dim_a)
+         * @param var_b Column variable (dim_b)
+         * @param valid_out Set to true if computation succeeded
+         * @return Cross-covariance matrix of shape (dim_a x dim_b), or empty if invalid
+         */
+        Eigen::MatrixXd estimate_covariance(const Variable *var_a, const Variable *var_b, bool& valid_out);
+
+        /**
          * @brief Print covariance matrices for all variables in the graph
          */
         void print_all_covariances(std::ostream& os = std::cout);
@@ -174,9 +183,55 @@ namespace factorama
 
         bool optimization_complete_ = false;
 
-        // Cached Hessian (for covariance estimates)
+        // Selected inverse Z = (L D L^T)^-1 = P * H^-1 * P^T on the sparsity pattern of L
+        // Computed once in prepare_to_estimate_covariances() via Takahashi recursion.
+        struct SelectedInverse
+        {
+            bool valid = false;
+            int n = 0;
+            std::vector<int> perm;      // unpermuted index -> permuted index: q = perm[idx]
+            std::vector<int> outer;     // CSC column pointers (size n + 1) for strict lower L
+            std::vector<int> rows;      // sorted strict lower row indices (row > col)
+            std::vector<double> values; // Z(row, col) matching rows[]
+            std::vector<double> diag;   // Z(i, i) for i in [0, n)
+
+            void clear()
+            {
+                valid = false;
+                n = 0;
+                perm.clear();
+                outer.clear();
+                rows.clear();
+                values.clear();
+                diag.clear();
+            }
+
+            bool lookup_permuted(int r, int c, double& out) const
+            {
+                if (r == c) {
+                    out = diag[r];
+                    return true;
+                }
+                if (r < c) {
+                    std::swap(r, c);
+                }
+                const int begin = outer[c];
+                const int end = outer[c + 1];
+                const auto it = std::lower_bound(rows.begin() + begin, rows.begin() + end, r);
+                if (it != rows.begin() + end && *it == r) {
+                    out = values[static_cast<size_t>(it - rows.begin())];
+                    return true;
+                }
+                return false;
+            }
+        };
+
+        void compute_selected_inverse();
+
+        // Cached Hessian & Takahashi selected inverse (for covariance estimates)
         bool cached_hessian_valid_for_covariance_est_ = false;
         Eigen::SparseMatrix<double> cached_hessian_;
+        SelectedInverse selected_inverse_;
 
         // Cached Residuals
         Eigen::VectorXd residual1_;
