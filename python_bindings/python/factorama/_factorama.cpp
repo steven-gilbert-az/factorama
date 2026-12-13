@@ -111,6 +111,12 @@ PYBIND11_MODULE(_factorama, m) {
         .def("compute_residual", py::overload_cast<>(&factorama::Factor::compute_residual, py::const_))
         .def("set_kernel", &factorama::Factor::set_kernel, py::arg("kernel"))
         .def("kernel", &factorama::Factor::kernel)
+        .def("set_sigma", &factorama::Factor::set_sigma, py::arg("sigma"))
+        .def("set_sigmas", &factorama::Factor::set_sigmas, py::arg("sigmas"))
+        .def("set_covariance", &factorama::Factor::set_covariance, py::arg("covariance"))
+        .def("set_information", &factorama::Factor::set_information, py::arg("information"))
+        .def("set_sqrt_information", &factorama::Factor::set_sqrt_information, py::arg("sqrt_info"))
+        .def("has_matrix_weight", &factorama::Factor::has_matrix_weight)
         .def("variables", &factorama::Factor::variables)
         .def("name", &factorama::Factor::name)
         .def("type", &factorama::Factor::type);
@@ -343,8 +349,7 @@ PYBIND11_MODULE(_factorama, m) {
              py::arg("scale_AB"), py::arg("lm_A"), py::arg("lm_B"),
              py::arg("sigma") = 1.0,
              py::keep_alive<1, 3>(), py::keep_alive<1, 4>(), py::keep_alive<1, 5>(),
-             py::keep_alive<1, 6>(), py::keep_alive<1, 7>())
-        .def("weight", &factorama::CoordinateTransformFactor::weight);
+             py::keep_alive<1, 6>(), py::keep_alive<1, 7>());
 
     // Optimizer enums and settings
     py::enum_<factorama::OptimizerMethod>(m, "OptimizerMethod")

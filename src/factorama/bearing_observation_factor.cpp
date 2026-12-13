@@ -4,7 +4,7 @@
 namespace factorama
 {
 
-    void BearingObservationFactor::compute_jacobians(std::vector<Eigen::MatrixXd>& jacobians_out) const
+    void BearingObservationFactor::compute_raw_jacobians(std::vector<Eigen::MatrixXd>& jacobians_out) const
     {
         ensure_jacobian_count(jacobians_out, 2);
 
@@ -25,9 +25,7 @@ namespace factorama
         Eigen::Matrix3d d_bearing_d_pos;
         d_bearing_d_pos.noalias() = (-bearing_C * bearing_C.transpose());
         d_bearing_d_pos.diagonal().array() += 1.0;
-
-        // Scale d_bearing_d_pos by weight
-        d_bearing_d_pos *= (weight_ / pos_C_norm);
+        d_bearing_d_pos /= pos_C_norm;
 
         // Jacobian w.r.t. pose (translation + rotation)
         if (pose_var_->is_constant()) {

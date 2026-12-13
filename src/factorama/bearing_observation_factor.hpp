@@ -39,24 +39,24 @@ namespace factorama
             : pose_var_(pose_var)
             , landmark_var_(landmark_var)
             , bearing_C_obs_(bearing_C_observed.normalized())
-            , weight_(1.0 / angle_sigma)
             , size_(3)
         {
             id_ = id;
             assert(pose_var != nullptr && "pose_var cannot be nullptr");
             assert(landmark_var != nullptr && "landmark_var cannot be nullptr");
-            assert(angle_sigma > 0.0 && "Sigma must be greater than zero");
+            set_sigma(angle_sigma);
         }
 
+        int residual_size() const override { return size_; }
 
-        Eigen::VectorXd compute_residual() const override
-        {
-            Eigen::VectorXd result(residual_size());
-            compute_residual(result);
-            return result;
-        }
+        std::vector<Variable *> variables() override { return {pose_var_, landmark_var_}; }
 
-        void compute_residual(Eigen::Ref<Eigen::VectorXd> result) const override
+        Eigen::Vector3d bearing_C_obs() const { return bearing_C_obs_; }
+
+        FactorType::FactorTypeEnum type() const override { return FactorType::bearing_observation; }
+
+    protected:
+        void compute_raw_residual(Eigen::Ref<Eigen::VectorXd> result) const override
         {
             Eigen::Vector3d pos_W = landmark_var_->pos_W();
             Eigen::Vector3d pos_W_cam = pose_var_->pos_W();
@@ -65,26 +65,15 @@ namespace factorama
             Eigen::Vector3d delta_W = pos_W - pos_W_cam;
             Eigen::Vector3d bearing_C_pred = (dcm_CW * delta_W).normalized();
 
-            result = weight_ * (bearing_C_pred - bearing_C_obs_);
+            result = bearing_C_pred - bearing_C_obs_;
         }
 
-        int residual_size() const override { return size_; }
-
-        void compute_jacobians(std::vector<Eigen::MatrixXd>& jacobians_out) const override;
-
-        std::vector<Variable *> variables() override { return {pose_var_, landmark_var_}; }
-
-        double weight() const { return weight_; }
-
-        Eigen::Vector3d bearing_C_obs() const { return bearing_C_obs_; }
-
-        FactorType::FactorTypeEnum type() const override { return FactorType::bearing_observation; }
+        void compute_raw_jacobians(std::vector<Eigen::MatrixXd>& jacobians_out) const override;
 
     private:
         PoseVariable *pose_var_;
         PositionVariable *landmark_var_;
         Eigen::Vector3d bearing_C_obs_;
-        double weight_;
         int size_;
     };
 } // namespace factorama

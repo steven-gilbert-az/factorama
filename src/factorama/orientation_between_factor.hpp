@@ -26,15 +26,15 @@ namespace factorama
                                  double angle_sigma = 1.0);
 
         int residual_size() const override { return 3; }
-        double weight() const { return weight_; }
         Eigen::Matrix3d dcm_21_expected() const { return dcm_21_expected_T_.transpose(); }
         FactorType::FactorTypeEnum type() const override { return FactorType::generic_between; }
         std::string name() const override;
 
-        Eigen::VectorXd compute_residual() const override;
-        void compute_residual(Eigen::Ref<Eigen::VectorXd> result) const override;
-        void compute_jacobians(std::vector<Eigen::MatrixXd>& jacobians) const override;
         std::vector<Variable *> variables() override;
+
+    protected:
+        void compute_raw_residual(Eigen::Ref<Eigen::VectorXd> result) const override;
+        void compute_raw_jacobians(std::vector<Eigen::MatrixXd>& jacobians) const override;
 
     private:
         Variable *var_1_;
@@ -42,7 +42,6 @@ namespace factorama
         int rot_col_1_;
         int rot_col_2_;
         Eigen::Matrix3d dcm_21_expected_T_;
-        double weight_;
     };
 
 } // namespace factorama

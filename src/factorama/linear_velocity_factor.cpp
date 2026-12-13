@@ -9,7 +9,6 @@ namespace factorama
         , var_2_(var_2)
         , velocity_variable_(velocity_variable)
         , dt_(dt)
-        , weight_(1.0 / sigma)
         , initial_index_(initial_index)
         , size_(velocity_variable ? velocity_variable->size() : 0)
     {
@@ -18,30 +17,20 @@ namespace factorama
         assert(var_2 != nullptr && "var_2 cannot be nullptr");
         assert(velocity_variable != nullptr && "velocity_variable cannot be nullptr");
         assert(var_1->size() == var_2->size() && "LinearVelocityFactor: variable size mismatch");
-
         assert(initial_index_ >= 0 && initial_index_ + velocity_variable->size() <= var_1_->size() &&
                "LinearVelocityFactor: [initial_index, initial_index + velocity size) out of variable bounds");
-
-        assert(sigma > 0.0 && "LinearVelocityFactor: sigma must be greater than zero");
+        set_sigma(sigma);
     }
 
-    // The residual is essentially in units of var1 (e.g. for landmarks this would be meters)
-    Eigen::VectorXd LinearVelocityFactor::compute_residual() const
-    {
-        Eigen::VectorXd result(residual_size());
-        compute_residual(result);
-        return result;
-    }
-
-    void LinearVelocityFactor::compute_residual(Eigen::Ref<Eigen::VectorXd> result) const
+    void LinearVelocityFactor::compute_raw_residual(Eigen::Ref<Eigen::VectorXd> result) const
     {
         int residual_dim = residual_size();
         Eigen::VectorXd diff = var_2_->value().segment(initial_index_, residual_dim) -
                                var_1_->value().segment(initial_index_, residual_dim);
-        result = weight_ * (diff - velocity_variable_->value() * dt_);
+        result = diff - velocity_variable_->value() * dt_;
     }
 
-    void LinearVelocityFactor::compute_jacobians(std::vector<Eigen::MatrixXd>& jacobians) const
+    void LinearVelocityFactor::compute_raw_jacobians(std::vector<Eigen::MatrixXd>& jacobians) const
     {
         ensure_jacobian_count(jacobians, 3);
 
@@ -54,7 +43,7 @@ namespace factorama
                 jacobians[0].resize(size_, var_1_->size());
             }
             jacobians[0].setZero();
-            jacobians[0].block(0, initial_index_, dim, dim).diagonal().setConstant(-weight_);
+            jacobians[0].block(0, initial_index_, dim, dim).diagonal().setConstant(-1.0);
         }
 
         if (var_2_->is_constant()) {
@@ -64,7 +53,7 @@ namespace factorama
                 jacobians[1].resize(size_, var_2_->size());
             }
             jacobians[1].setZero();
-            jacobians[1].block(0, initial_index_, dim, dim).diagonal().setConstant(weight_);
+            jacobians[1].block(0, initial_index_, dim, dim).diagonal().setConstant(1.0);
         }
 
         if (velocity_variable_->is_constant()) {
@@ -74,7 +63,7 @@ namespace factorama
                 jacobians[2].resize(size_, size_);
             }
             jacobians[2].setZero();
-            jacobians[2].diagonal().array() = -weight_ * dt_;
+            jacobians[2].diagonal().array() = -dt_;
         }
     }
 

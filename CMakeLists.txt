@@ -70,6 +70,7 @@ endif()
 add_library(factorama)
 target_sources(factorama
     PRIVATE
+        src/factorama/base_types.cpp
         src/factorama/bearing_observation_factor.cpp
         src/factorama/bearing_observation_factor_2d.cpp
         src/factorama/bearing_projection_factor_2d.cpp

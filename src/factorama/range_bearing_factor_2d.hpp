@@ -45,15 +45,7 @@ namespace factorama
 
         int residual_size() const override { return size_; }
 
-        Eigen::VectorXd compute_residual() const override;
-        void compute_residual(Eigen::Ref<Eigen::VectorXd> result) const override;
-
-        void compute_jacobians(std::vector<Eigen::MatrixXd>& jacobians) const override;
-
         std::vector<Variable *> variables() override { return {pose_var_, landmark_var_}; }
-
-        double range_weight() const { return range_weight_; }
-        double bearing_weight() const { return bearing_weight_; }
 
         double range_obs() const { return range_obs_; }
         double bearing_angle_obs() const { return bearing_angle_obs_; }
@@ -65,13 +57,15 @@ namespace factorama
             return "RangeBearingFactor2D(" + pose_var_->name() + ", " + landmark_var_->name() + ")";
         }
 
+    protected:
+        void compute_raw_residual(Eigen::Ref<Eigen::VectorXd> result) const override;
+        void compute_raw_jacobians(std::vector<Eigen::MatrixXd>& jacobians) const override;
+
     private:
         Pose2DVariable *pose_var_;
         Variable *landmark_var_;
         double range_obs_;
         double bearing_angle_obs_;
-        double range_weight_;
-        double bearing_weight_;
         int size_ = 2;
     };
 

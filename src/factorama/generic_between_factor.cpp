@@ -9,35 +9,24 @@ namespace factorama
         : var_a_(var_a)
         , var_b_(var_b)
         , measured_diff_(measured_diff)
-        , weight_(1.0 / sigma)
+        , size_(measured_diff ? measured_diff->size() : 0)
     {
         id_ = id;
         assert(var_a != nullptr && "var_a cannot be nullptr");
         assert(var_b != nullptr && "var_b cannot be nullptr");
         assert(measured_diff != nullptr && "measured_diff cannot be nullptr");
         assert(var_a_->size() == var_b_->size() && "BetweenFactor: variable size mismatch");
-
         assert(var_a_->size() == measured_diff_->size() && "BetweenFactor: measured_diff size mismatch");
-
-        assert(sigma > 0.0 && "BetweenFactor: sigma must be greater than zero");
-
-        size_ = measured_diff_->size();
+        set_sigma(sigma);
     }
 
-    Eigen::VectorXd GenericBetweenFactor::compute_residual() const
-    {
-        Eigen::VectorXd result(residual_size());
-        compute_residual(result);
-        return result;
-    }
-
-    void GenericBetweenFactor::compute_residual(Eigen::Ref<Eigen::VectorXd> result) const
+    void GenericBetweenFactor::compute_raw_residual(Eigen::Ref<Eigen::VectorXd> result) const
     {
         Eigen::VectorXd diff = var_b_->value() - var_a_->value();
-        result = weight_ * (diff - measured_diff_->value());
+        result = diff - measured_diff_->value();
     }
 
-    void GenericBetweenFactor::compute_jacobians(std::vector<Eigen::MatrixXd>& jacobians) const
+    void GenericBetweenFactor::compute_raw_jacobians(std::vector<Eigen::MatrixXd>& jacobians) const
     {
         ensure_jacobian_count(jacobians, 3);
 
@@ -48,7 +37,7 @@ namespace factorama
                 jacobians[0].resize(size_, size_);
             }
             jacobians[0].setZero();
-            jacobians[0].diagonal().array() = -weight_;
+            jacobians[0].diagonal().array() = -1.0;
         }
 
         if (var_b_->is_constant()) {
@@ -57,8 +46,7 @@ namespace factorama
             if (jacobians[1].rows() != size_ || jacobians[1].cols() != size_) {
                 jacobians[1].resize(size_, size_);
             }
-            jacobians[1].setZero();
-            jacobians[1].diagonal().array() = weight_;
+            jacobians[1].setIdentity();
         }
 
         if (measured_diff_->is_constant()) {
@@ -68,7 +56,7 @@ namespace factorama
                 jacobians[2].resize(size_, size_);
             }
             jacobians[2].setZero();
-            jacobians[2].diagonal().array() = -weight_;
+            jacobians[2].diagonal().array() = -1.0;
         }
     }
 

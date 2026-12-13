@@ -43,7 +43,6 @@ namespace factorama
         , rot_col_1_(0)
         , rot_col_2_(0)
         , dcm_21_expected_T_(dcm_21_expected.transpose())
-        , weight_(1.0 / angle_sigma)
     {
         id_ = id;
         if (var_1_ == nullptr || var_2_ == nullptr) {
@@ -57,27 +56,18 @@ namespace factorama
         if (!dcm_21_expected.allFinite()) {
             throw std::invalid_argument("OrientationBetweenFactor: dcm_21_expected must be finite");
         }
-        if (!std::isfinite(angle_sigma) || angle_sigma <= 0.0) {
-            throw std::invalid_argument("OrientationBetweenFactor: angle_sigma must be finite and greater than zero");
-        }
+        set_sigma(angle_sigma);
     }
 
-    Eigen::VectorXd OrientationBetweenFactor::compute_residual() const
-    {
-        Eigen::VectorXd result(3);
-        compute_residual(result);
-        return result;
-    }
-
-    void OrientationBetweenFactor::compute_residual(Eigen::Ref<Eigen::VectorXd> result) const
+    void OrientationBetweenFactor::compute_raw_residual(Eigen::Ref<Eigen::VectorXd> result) const
     {
         const Eigen::Matrix3d& R1 = extract_dcm(var_1_);
         const Eigen::Matrix3d& R2 = extract_dcm(var_2_);
         const Eigen::Matrix3d error = dcm_21_expected_T_ * R2 * R1.transpose();
-        result = weight_ * LogMapSO3(error);
+        result = LogMapSO3(error);
     }
 
-    void OrientationBetweenFactor::compute_jacobians(std::vector<Eigen::MatrixXd>& jacobians) const
+    void OrientationBetweenFactor::compute_raw_jacobians(std::vector<Eigen::MatrixXd>& jacobians) const
     {
         ensure_jacobian_count(jacobians, 2);
 
@@ -96,7 +86,7 @@ namespace factorama
                 jacobians[0].resize(3, var_1_->size());
             }
             jacobians[0].setZero();
-            jacobians[0].block<3, 3>(0, rot_col_1_) = -weight_ * Jr_inv;
+            jacobians[0].block<3, 3>(0, rot_col_1_) = -Jr_inv;
         }
 
         if (var_2_->is_constant()) {
@@ -106,7 +96,7 @@ namespace factorama
                 jacobians[1].resize(3, var_2_->size());
             }
             jacobians[1].setZero();
-            jacobians[1].block<3, 3>(0, rot_col_2_) = weight_ * Jl_inv * dcm_21_expected_T_;
+            jacobians[1].block<3, 3>(0, rot_col_2_) = Jl_inv * dcm_21_expected_T_;
         }
     }
 

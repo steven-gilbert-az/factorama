@@ -3,6 +3,7 @@
 // Random things
 #include "factorama_test/test_utils.hpp"
 #include "factorama/factor_graph.hpp"
+#include "factorama/sparse_optimizer.hpp"
 #include "factorama/random_utils.hpp"
 #include "factorama/numerical_jacobian.hpp"
 
@@ -952,7 +953,7 @@ TEST_CASE("BearingProjectionFactor2D: Basic functionality and residual computati
         double expected_weight = 1.0 / sigma;
         auto factor = std::make_shared<BearingProjectionFactor2D>(0, pose.get(), landmark.get(), bearing_k, sigma);
 
-        REQUIRE(std::abs(factor->weight() - expected_weight) < precision_tol);
+        REQUIRE(std::abs(std::get<double>(factor->noise_weight()) - expected_weight) < precision_tol);
 
         // Residual should be scaled by weight
         Eigen::Vector3d wrong_bearing(0.0, 0.0, 1.0);
@@ -2243,8 +2244,9 @@ TEST_CASE("RangeBearingFactor2D: basic functionality", "[range_bearing][2d]")
         REQUIRE(std::abs(res(1)) < 1e-9); // bearing error
 
         // Check weights
-        REQUIRE(std::abs(factor->range_weight() - 1.0 / range_sigma) < 1e-9);
-        REQUIRE(std::abs(factor->bearing_weight() - 1.0 / bearing_sigma) < 1e-9);
+        const auto& diag_w = std::get<Eigen::VectorXd>(factor->noise_weight());
+        REQUIRE(std::abs(diag_w(0) - 1.0 / range_sigma) < 1e-9);
+        REQUIRE(std::abs(diag_w(1) - 1.0 / bearing_sigma) < 1e-9);
     }
 
     SECTION("Jacobian dimensions")
@@ -3259,5 +3261,142 @@ TEST_CASE("OrientationBetweenFactor: PoseVariable and RotationVariable Jacobians
         auto pos1 = std::make_shared<PositionVariable>(0, Eigen::Vector3d::Zero());
         auto pos2 = std::make_shared<PositionVariable>(1, Eigen::Vector3d::UnitX());
         REQUIRE_THROWS_AS(OrientationBetweenFactor(0, pos1.get(), pos2.get()), std::invalid_argument);
+    }
+}
+
+
+TEST_CASE("Factor noise model: scalar, diagonal, covariance, and information weighting", "[factor][noise]")
+{
+    SECTION("Correlated full-rank covariance fusion matches exact analytical Gaussian posterior")
+    {
+        auto graph = std::make_shared<FactorGraph>();
+        auto x = graph->emplace_variable<PositionVariable>(Eigen::Vector3d::Zero());
+
+        const Eigen::Vector3d z1(2.0, -1.0, 3.0);
+        const Eigen::Vector3d z2(3.5, 0.5, 1.5);
+
+        const Eigen::Matrix3d R1 = ExpMapSO3(Eigen::Vector3d(0.3, -0.5, 0.7));
+        const Eigen::Matrix3d R2 = ExpMapSO3(Eigen::Vector3d(-0.4, 0.8, -0.2));
+        const Eigen::Matrix3d cov1 = R1 * Eigen::Vector3d(0.04, 0.25, 1.0).asDiagonal() * R1.transpose();
+        const Eigen::Matrix3d cov2 = R2 * Eigen::Vector3d(0.50, 0.09, 0.16).asDiagonal() * R2.transpose();
+
+        auto f1 = graph->emplace_factor<GenericPriorFactor>(x.get(), z1, 1.0);
+        auto f2 = graph->emplace_factor<GenericPriorFactor>(x.get(), z2, 1.0);
+        f1->set_covariance(cov1);
+        f2->set_information(cov2.inverse());
+
+        REQUIRE(f1->has_matrix_weight());
+        REQUIRE(f2->has_matrix_weight());
+
+        // Analytical Jacobians under matrix weighting match numerical Jacobians
+        std::vector<Eigen::MatrixXd> J_a, J_n;
+        f1->compute_jacobians(J_a);
+        ComputeNumericalJacobians(*f1, J_n);
+        REQUIRE(is_approx_equal(J_a[0], J_n[0], 1e-6));
+
+        graph->finalize_structure();
+        OptimizerSettings settings;
+        settings.method = OptimizerMethod::GaussNewton;
+        settings.verbose = false;
+        SparseOptimizer opt;
+        opt.setup(graph, settings);
+        opt.optimize();
+        REQUIRE(opt.current_stats_.status == OptimizerStatus::SUCCESS);
+
+        // Exact closed-form Gaussian fusion
+        const Eigen::Matrix3d info_post = cov1.inverse() + cov2.inverse();
+        const Eigen::Matrix3d cov_post_expected = info_post.inverse();
+        const Eigen::Vector3d x_expected = cov_post_expected * (cov1.inverse() * z1 + cov2.inverse() * z2);
+
+        REQUIRE(is_approx_equal(x->pos_W(), x_expected, 1e-8));
+
+        opt.prepare_to_estimate_covariances();
+        bool cov_valid = false;
+        const Eigen::MatrixXd cov_post = opt.estimate_covariance(x.get(), cov_valid);
+        REQUIRE(cov_valid);
+        REQUIRE(is_approx_equal(cov_post, cov_post_expected, 1e-8));
+    }
+
+    SECTION("Rank-deficient positive semi-definite information matrix constrains observed subspace")
+    {
+        auto graph = std::make_shared<FactorGraph>();
+        auto x = graph->emplace_variable<PositionVariable>(Eigen::Vector3d::Zero());
+
+        const Eigen::Matrix3d R = ExpMapSO3(Eigen::Vector3d(0.4, -0.3, 0.6));
+        const Eigen::Vector3d target(1.0, 2.0, 3.0);
+        // Rank-2 information matrix: tightly constrains axes 0 and 1, zero info along axis 2
+        const Eigen::Matrix3d info_psd = R * Eigen::Vector3d(100.0, 25.0, 0.0).asDiagonal() * R.transpose();
+
+        auto f_psd = graph->emplace_factor<GenericPriorFactor>(x.get(), target, 1.0);
+        f_psd->set_information(info_psd);
+
+        // Weak isotropic anchor to make the 3rd direction observable
+        const Eigen::Vector3d anchor(4.0, -2.0, 5.0);
+        graph->emplace_factor<GenericPriorFactor>(x.get(), anchor, 1.0);
+
+        graph->finalize_structure();
+        OptimizerSettings settings;
+        settings.method = OptimizerMethod::GaussNewton;
+        settings.verbose = false;
+        SparseOptimizer opt;
+        opt.setup(graph, settings);
+        opt.optimize();
+        REQUIRE(opt.current_stats_.status == OptimizerStatus::SUCCESS);
+
+        const Eigen::Matrix3d info_total = info_psd + Eigen::Matrix3d::Identity();
+        const Eigen::Vector3d expected = info_total.inverse() * (info_psd * target + anchor);
+        REQUIRE(is_approx_equal(x->pos_W(), expected, 1e-8));
+    }
+
+    SECTION("Most recent noise setter overrides previous noise model")
+    {
+        auto pose = std::make_shared<PoseVariable>(0, Eigen::Vector3d(1.0, 2.0, 3.0), Eigen::Matrix3d::Identity());
+        auto factor = std::make_shared<PosePositionPriorFactor>(0, pose.get(), Eigen::Vector3d::Zero(), 2.0);
+        REQUIRE(is_approx_equal(factor->compute_residual(), Eigen::Vector3d(0.5, 1.0, 1.5), 1e-12));
+
+        // Override scalar with diagonal sigmas
+        factor->set_sigmas(Eigen::Vector3d(1.0, 2.0, 4.0));
+        REQUIRE(!factor->has_matrix_weight());
+        REQUIRE(is_approx_equal(factor->compute_residual(), Eigen::Vector3d(1.0, 1.0, 0.75), 1e-12));
+
+        // Override diagonal with full covariance
+        const Eigen::Matrix3d cov = Eigen::Vector3d(4.0, 9.0, 16.0).asDiagonal();
+        factor->set_covariance(cov);
+        REQUIRE(factor->has_matrix_weight());
+        REQUIRE(is_approx_equal(factor->compute_residual(), Eigen::Vector3d(0.5, 2.0 / 3.0, 0.75), 1e-12));
+
+        // Override covariance back to scalar sigma
+        factor->set_sigma(0.5);
+        REQUIRE(!factor->has_matrix_weight());
+        REQUIRE(is_approx_equal(factor->compute_residual(), Eigen::Vector3d(2.0, 4.0, 6.0), 1e-12));
+
+        // Override scalar with direct sqrt-information matrix
+        Eigen::Matrix3d L = 2.0 * Eigen::Matrix3d::Identity();
+        L(0, 1) = 1.0;
+        factor->set_sqrt_information(L);
+        REQUIRE(factor->has_matrix_weight());
+        REQUIRE(is_approx_equal(factor->compute_residual(), L * Eigen::Vector3d(1.0, 2.0, 3.0), 1e-12));
+    }
+
+    SECTION("Invalid noise parameters throw std::invalid_argument")
+    {
+        auto x = std::make_shared<PositionVariable>(0, Eigen::Vector3d::Zero());
+        auto factor = std::make_shared<GenericPriorFactor>(0, x.get(), Eigen::Vector3d::Zero(), 1.0);
+
+        REQUIRE_THROWS_AS(factor->set_sigma(0.0), std::invalid_argument);
+        REQUIRE_THROWS_AS(factor->set_sigma(-1.0), std::invalid_argument);
+        REQUIRE_THROWS_AS(factor->set_sigmas(Eigen::Vector2d(1.0, 1.0)), std::invalid_argument);
+        REQUIRE_THROWS_AS(factor->set_sigmas(Eigen::Vector3d(1.0, 0.0, 1.0)), std::invalid_argument);
+
+        REQUIRE_THROWS_AS(factor->set_covariance(Eigen::Matrix2d::Identity()), std::invalid_argument);
+        Eigen::Matrix3d asym = Eigen::Matrix3d::Identity();
+        asym(0, 1) = 0.5;
+        REQUIRE_THROWS_AS(factor->set_covariance(asym), std::invalid_argument);
+        Eigen::Matrix3d semi_def = Eigen::Vector3d(1.0, 1.0, 0.0).asDiagonal();
+        REQUIRE_THROWS_AS(factor->set_covariance(semi_def), std::invalid_argument);
+
+        Eigen::Matrix3d indef = Eigen::Vector3d(1.0, 1.0, -0.5).asDiagonal();
+        REQUIRE_THROWS_AS(factor->set_information(indef), std::invalid_argument);
+        REQUIRE_THROWS_AS(factor->set_sqrt_information(Eigen::Matrix2d::Identity()), std::invalid_argument);
     }
 }

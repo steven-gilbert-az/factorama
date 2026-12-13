@@ -20,31 +20,22 @@ namespace factorama
     class GenericBetweenFactor final : public Factor
     {
     public:
-        /**
-         * @brief Construct generic between factor
-         * @param id Unique factor identifier
-         * @param var_a First variable
-         * @param var_b Second variable
-         * @param measured_diff Variable representing measured difference (var_b - var_a)
-         * @param sigma Standard deviation of measurement
-         */
         GenericBetweenFactor(int id, Variable *var_a, Variable *var_b, Variable *measured_diff, double sigma = 1.0);
 
         int residual_size() const override { return size_; }
-        double weight() const { return weight_; }
         FactorType::FactorTypeEnum type() const override { return FactorType::generic_between; }
 
-        Eigen::VectorXd compute_residual() const override;
-        void compute_residual(Eigen::Ref<Eigen::VectorXd> result) const override;
-        void compute_jacobians(std::vector<Eigen::MatrixXd>& jacobians) const override;
         std::vector<Variable *> variables() override;
         std::string name() const override;
+
+    protected:
+        void compute_raw_residual(Eigen::Ref<Eigen::VectorXd> result) const override;
+        void compute_raw_jacobians(std::vector<Eigen::MatrixXd>& jacobians) const override;
 
     private:
         Variable *var_a_;
         Variable *var_b_;
         Variable *measured_diff_;
-        double weight_;
         int size_;
     };
 

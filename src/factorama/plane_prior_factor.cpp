@@ -9,40 +9,24 @@ namespace factorama
         : plane_(plane)
         , normal_prior_(normal_prior.normalized())
         , distance_prior_(distance_prior)
-        , weight_normal_(1.0 / normal_sigma)
-        , weight_distance_(1.0 / distance_sigma)
     {
         id_ = id;
         assert(plane != nullptr && "plane cannot be nullptr");
-        assert(normal_sigma > 0.0 && "normal_sigma must be greater than zero");
-        assert(distance_sigma > 0.0 && "distance_sigma must be greater than zero");
         assert(normal_prior.squaredNorm() > 0.0 && "normal_prior must be nonzero");
+        set_sigmas(Eigen::Vector4d(normal_sigma, normal_sigma, normal_sigma, distance_sigma));
     }
 
-    Eigen::VectorXd PlanePriorFactor::compute_residual() const
-    {
-        Eigen::VectorXd result(residual_size());
-        compute_residual(result);
-        return result;
-    }
-
-    void PlanePriorFactor::compute_residual(Eigen::Ref<Eigen::VectorXd> result) const
+    void PlanePriorFactor::compute_raw_residual(Eigen::Ref<Eigen::VectorXd> result) const
     {
         Eigen::Vector3d n_current = plane_->unit_vector();
         double d_current = plane_->distance_from_origin();
 
         result.resize(4);
-
-        // Normal residual (first 3 components): chordal difference on S^2.
-        // ||n - n_prior|| = 2*sin(theta/2) has a unique minimum at n == n_prior
-        // (unlike tangent-projected sin(theta), which vanishes at -n_prior).
-        result.head<3>() = weight_normal_ * (n_current - normal_prior_);
-
-        // Distance residual (last component)
-        result(3) = weight_distance_ * (d_current - distance_prior_);
+        result.head<3>() = n_current - normal_prior_;
+        result(3) = d_current - distance_prior_;
     }
 
-    void PlanePriorFactor::compute_jacobians(std::vector<Eigen::MatrixXd>& jacobians) const
+    void PlanePriorFactor::compute_raw_jacobians(std::vector<Eigen::MatrixXd>& jacobians) const
     {
         ensure_jacobian_count(jacobians, 1);
 
@@ -55,13 +39,9 @@ namespace factorama
             jacobians[0].setZero();
 
             Eigen::Vector3d n_current = plane_->unit_vector();
-
-            // apply_increment normalizes n, so dn = (I - n*n^T) * dx
             jacobians[0].block<3, 3>(0, 0) =
-                weight_normal_ * (Eigen::Matrix3d::Identity() - n_current * n_current.transpose());
-
-            // Distance residual w.r.t. distance
-            jacobians[0](3, 3) = weight_distance_;
+                Eigen::Matrix3d::Identity() - n_current * n_current.transpose();
+            jacobians[0](3, 3) = 1.0;
         }
     }
 

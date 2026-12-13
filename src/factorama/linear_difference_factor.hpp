@@ -24,24 +24,23 @@ namespace factorama
                                double sigma = 1.0, int initial_index = 0, int dim = -1);
 
         int residual_size() const override { return size_; }
-        double weight() const { return weight_; }
         int initial_index() const { return initial_index_; }
         const Eigen::VectorXd& expected_delta() const { return expected_delta_; }
         FactorType::FactorTypeEnum type() const override { return FactorType::generic_between; }
         std::string name() const override;
 
-        Eigen::VectorXd compute_residual() const override;
-        void compute_residual(Eigen::Ref<Eigen::VectorXd> result) const override;
-        void compute_jacobians(std::vector<Eigen::MatrixXd>& jacobians) const override;
         std::vector<Variable *> variables() override;
 
+    protected:
+        void compute_raw_residual(Eigen::Ref<Eigen::VectorXd> result) const override;
+        void compute_raw_jacobians(std::vector<Eigen::MatrixXd>& jacobians) const override;
+
     private:
-        void validate(double sigma) const;
+        void validate_and_init(double sigma);
 
         Variable *var_1_;
         Variable *var_2_;
         Eigen::VectorXd expected_delta_;
-        double weight_;
         int initial_index_;
         int size_;
     };

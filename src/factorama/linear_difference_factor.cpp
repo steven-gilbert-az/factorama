@@ -11,19 +11,17 @@ namespace factorama
         : var_1_(var_1)
         , var_2_(var_2)
         , expected_delta_(expected_delta)
-        , weight_(1.0 / sigma)
         , initial_index_(initial_index)
         , size_(static_cast<int>(expected_delta.size()))
     {
         id_ = id;
-        validate(sigma);
+        validate_and_init(sigma);
     }
 
     LinearDifferenceFactor::LinearDifferenceFactor(int id, Variable *var_1, Variable *var_2,
                                                    double sigma, int initial_index, int dim)
         : var_1_(var_1)
         , var_2_(var_2)
-        , weight_(1.0 / sigma)
         , initial_index_(initial_index)
         , size_(0)
     {
@@ -36,10 +34,10 @@ namespace factorama
             throw std::invalid_argument("LinearDifferenceFactor: dimension must be greater than zero");
         }
         expected_delta_ = Eigen::VectorXd::Zero(size_);
-        validate(sigma);
+        validate_and_init(sigma);
     }
 
-    void LinearDifferenceFactor::validate(double sigma) const
+    void LinearDifferenceFactor::validate_and_init(double sigma)
     {
         if (var_1_ == nullptr || var_2_ == nullptr) {
             throw std::invalid_argument("LinearDifferenceFactor: variables cannot be nullptr");
@@ -58,26 +56,17 @@ namespace factorama
             throw std::invalid_argument(
                 "LinearDifferenceFactor: [initial_index, initial_index + dim) out of variable bounds");
         }
-        if (!std::isfinite(sigma) || sigma <= 0.0) {
-            throw std::invalid_argument("LinearDifferenceFactor: sigma must be finite and greater than zero");
-        }
+        set_sigma(sigma);
     }
 
-    Eigen::VectorXd LinearDifferenceFactor::compute_residual() const
+    void LinearDifferenceFactor::compute_raw_residual(Eigen::Ref<Eigen::VectorXd> result) const
     {
-        Eigen::VectorXd result(size_);
-        compute_residual(result);
-        return result;
+        result = (var_2_->value().segment(initial_index_, size_) -
+                  var_1_->value().segment(initial_index_, size_)) -
+                 expected_delta_;
     }
 
-    void LinearDifferenceFactor::compute_residual(Eigen::Ref<Eigen::VectorXd> result) const
-    {
-        result = weight_ * ((var_2_->value().segment(initial_index_, size_) -
-                             var_1_->value().segment(initial_index_, size_)) -
-                            expected_delta_);
-    }
-
-    void LinearDifferenceFactor::compute_jacobians(std::vector<Eigen::MatrixXd>& jacobians) const
+    void LinearDifferenceFactor::compute_raw_jacobians(std::vector<Eigen::MatrixXd>& jacobians) const
     {
         ensure_jacobian_count(jacobians, 2);
 
@@ -88,7 +77,7 @@ namespace factorama
                 jacobians[0].resize(size_, var_1_->size());
             }
             jacobians[0].setZero();
-            jacobians[0].block(0, initial_index_, size_, size_).diagonal().setConstant(-weight_);
+            jacobians[0].block(0, initial_index_, size_, size_).diagonal().setConstant(-1.0);
         }
 
         if (var_2_->is_constant()) {
@@ -98,7 +87,7 @@ namespace factorama
                 jacobians[1].resize(size_, var_2_->size());
             }
             jacobians[1].setZero();
-            jacobians[1].block(0, initial_index_, size_, size_).diagonal().setConstant(weight_);
+            jacobians[1].block(0, initial_index_, size_, size_).diagonal().setConstant(1.0);
         }
     }
 

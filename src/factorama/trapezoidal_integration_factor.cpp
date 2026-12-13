@@ -13,7 +13,6 @@ namespace factorama
         , vel_1_(vel_1)
         , vel_2_(vel_2)
         , dt_(dt)
-        , weight_(1.0 / sigma)
         , initial_index_(initial_index)
         , size_(vel_1 ? vel_1->size() : 0)
     {
@@ -36,26 +35,17 @@ namespace factorama
         if (!std::isfinite(dt_) || dt_ <= 0.0) {
             throw std::invalid_argument("TrapezoidalIntegrationFactor: dt must be finite and greater than zero");
         }
-        if (!std::isfinite(sigma) || sigma <= 0.0) {
-            throw std::invalid_argument("TrapezoidalIntegrationFactor: sigma must be finite and greater than zero");
-        }
+        set_sigma(sigma);
     }
 
-    Eigen::VectorXd TrapezoidalIntegrationFactor::compute_residual() const
+    void TrapezoidalIntegrationFactor::compute_raw_residual(Eigen::Ref<Eigen::VectorXd> result) const
     {
-        Eigen::VectorXd result(size_);
-        compute_residual(result);
-        return result;
+        result = (var_2_->value().segment(initial_index_, size_) -
+                  var_1_->value().segment(initial_index_, size_)) -
+                 (0.5 * dt_) * (vel_1_->value() + vel_2_->value());
     }
 
-    void TrapezoidalIntegrationFactor::compute_residual(Eigen::Ref<Eigen::VectorXd> result) const
-    {
-        result = weight_ * ((var_2_->value().segment(initial_index_, size_) -
-                             var_1_->value().segment(initial_index_, size_)) -
-                            (0.5 * dt_) * (vel_1_->value() + vel_2_->value()));
-    }
-
-    void TrapezoidalIntegrationFactor::compute_jacobians(std::vector<Eigen::MatrixXd>& jacobians) const
+    void TrapezoidalIntegrationFactor::compute_raw_jacobians(std::vector<Eigen::MatrixXd>& jacobians) const
     {
         ensure_jacobian_count(jacobians, 4);
 
@@ -66,7 +56,7 @@ namespace factorama
                 jacobians[0].resize(size_, var_1_->size());
             }
             jacobians[0].setZero();
-            jacobians[0].block(0, initial_index_, size_, size_).diagonal().setConstant(-weight_);
+            jacobians[0].block(0, initial_index_, size_, size_).diagonal().setConstant(-1.0);
         }
 
         if (var_2_->is_constant()) {
@@ -76,10 +66,10 @@ namespace factorama
                 jacobians[1].resize(size_, var_2_->size());
             }
             jacobians[1].setZero();
-            jacobians[1].block(0, initial_index_, size_, size_).diagonal().setConstant(weight_);
+            jacobians[1].block(0, initial_index_, size_, size_).diagonal().setConstant(1.0);
         }
 
-        const double vel_coeff = -0.5 * weight_ * dt_;
+        const double vel_coeff = -0.5 * dt_;
 
         if (vel_1_->is_constant()) {
             jacobians[2] = Eigen::MatrixXd();

@@ -3,6 +3,9 @@
 #include <cstddef>
 #include <memory>
 #include <utility>
+#include <cmath>
+#include <stdexcept>
+#include <variant>
 #include <vector>
 #include <iostream>
 #include "kernels.hpp"
@@ -203,10 +206,36 @@ namespace factorama
         friend class FactorGraph;
 
     public:
+        /// Noise weighting representation applied to raw residuals and Jacobians:
+        /// - double: scalar weight (1 / sigma), zero allocation fast path
+        /// - Eigen::VectorXd: per-component diagonal weights (1 / sigma_i)
+        /// - Eigen::MatrixXd: square-root information matrix L such that L^T L = Lambda = Sigma^-1
+        using NoiseWeight = std::variant<double, Eigen::VectorXd, Eigen::MatrixXd>;
+
         virtual ~Factor() = default;
 
         void set_kernel(std::shared_ptr<ResidualKernel> kernel) { kernel_ = std::move(kernel); }
         const std::shared_ptr<ResidualKernel> &kernel() const { return kernel_; }
+
+        /// Set isotropic scalar standard deviation (overrides any previous noise model).
+        void set_sigma(double sigma);
+
+        /// Set per-component standard deviations (overrides any previous noise model).
+        void set_sigmas(const Eigen::VectorXd& sigmas);
+
+        /// Set full-rank symmetric positive-definite covariance matrix Sigma (overrides any previous noise model).
+        /// Internally caches square-root information L such that L^T L = Sigma^-1.
+        void set_covariance(const Eigen::MatrixXd& covariance);
+
+        /// Set symmetric positive (semi-)definite information matrix Lambda = Sigma^-1 (overrides any previous noise model).
+        /// Internally caches square-root information L such that L^T L = Lambda.
+        void set_information(const Eigen::MatrixXd& information);
+
+        /// Set square-root information matrix L directly where L^T L = Lambda (overrides any previous noise model).
+        void set_sqrt_information(const Eigen::MatrixXd& sqrt_info);
+
+        const NoiseWeight& noise_weight() const { return noise_weight_; }
+        bool has_matrix_weight() const { return std::holds_alternative<Eigen::MatrixXd>(noise_weight_); }
 
         /// IRLS weight rho'(s) for this factor's residual block.
         double weight(double squared_norm) const { return kernel_ ? kernel_->weight(squared_norm) : 1.0; }
@@ -224,18 +253,32 @@ namespace factorama
         virtual int residual_size() const = 0;
 
         /**
-         * @brief Compute the residual vector for current variable values
-         * @return Residual vector
+         * @brief Compute the whitened residual vector for current variable values
+         * @return Whitened residual vector
          */
-        virtual Eigen::VectorXd compute_residual() const = 0;
-        virtual void compute_residual(Eigen::Ref<Eigen::VectorXd> result) const = 0;
+        Eigen::VectorXd compute_residual() const
+        {
+            Eigen::VectorXd result(residual_size());
+            compute_residual(result);
+            return result;
+        }
+
+        void compute_residual(Eigen::Ref<Eigen::VectorXd> result) const
+        {
+            compute_raw_residual(result);
+            apply_noise_weight(result);
+        }
 
         /**
-         * @brief Compute jacobians with respect to connected variables
+         * @brief Compute whitened jacobians with respect to connected variables
          * @param jacobians Output vector of jacobian matrices (one per variable).
          *                  Empty (0x0) matrices indicate constant variables by convention.
          */
-        virtual void compute_jacobians(std::vector<Eigen::MatrixXd>& jacobians) const = 0;
+        void compute_jacobians(std::vector<Eigen::MatrixXd>& jacobians) const
+        {
+            compute_raw_jacobians(jacobians);
+            apply_noise_weight(jacobians);
+        }
 
         /**
          * @brief Get pointers to all variables this factor depends on
@@ -249,10 +292,57 @@ namespace factorama
         virtual FactorType::FactorTypeEnum type() const = 0;
 
     protected:
+        /// Subclasses implement unweighted (physical-unit) residual calculation.
+        virtual void compute_raw_residual(Eigen::Ref<Eigen::VectorXd> result) const = 0;
+
+        /// Subclasses implement unweighted (physical-unit) Jacobian calculation.
+        virtual void compute_raw_jacobians(std::vector<Eigen::MatrixXd>& jacobians) const = 0;
+
         int id_;
 
         std::shared_ptr<ResidualKernel> kernel_; // Nullptr - no kernel
+        NoiseWeight noise_weight_ = 1.0;
 
+    private:
+        void apply_noise_weight(Eigen::Ref<Eigen::VectorXd> result) const
+        {
+            if (const auto *w = std::get_if<double>(&noise_weight_)) {
+                if (*w != 1.0) {
+                    result *= *w;
+                }
+            } else if (const auto *diag = std::get_if<Eigen::VectorXd>(&noise_weight_)) {
+                result.array() *= diag->array();
+            } else {
+                const auto& L = std::get<Eigen::MatrixXd>(noise_weight_);
+                result = (L * result).eval();
+            }
+        }
+
+        void apply_noise_weight(std::vector<Eigen::MatrixXd>& jacobians) const
+        {
+            if (const auto *w = std::get_if<double>(&noise_weight_)) {
+                if (*w != 1.0) {
+                    for (auto& J : jacobians) {
+                        if (J.size() != 0) {
+                            J *= *w;
+                        }
+                    }
+                }
+            } else if (const auto *diag = std::get_if<Eigen::VectorXd>(&noise_weight_)) {
+                for (auto& J : jacobians) {
+                    if (J.size() != 0) {
+                        J.array().colwise() *= diag->array();
+                    }
+                }
+            } else {
+                const auto& L = std::get<Eigen::MatrixXd>(noise_weight_);
+                for (auto& J : jacobians) {
+                    if (J.size() != 0) {
+                        J = (L * J).eval();
+                    }
+                }
+            }
+        }
     };
 
     /// Make sure the Jacobian scratch vector has one entry per variable.

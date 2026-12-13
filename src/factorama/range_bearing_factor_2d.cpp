@@ -12,70 +12,44 @@ namespace factorama
         , landmark_var_(landmark_var)
         , range_obs_(range_obs)
         , bearing_angle_obs_(bearing_angle_obs)
-        , range_weight_(1.0 / range_sigma)
-        , bearing_weight_(1.0 / bearing_sigma)
     {
         id_ = id;
         assert(pose_var != nullptr && "pose_var cannot be nullptr");
         assert(landmark_var != nullptr && "landmark_var cannot be nullptr");
         assert(landmark_var->size() == 2 && "landmark_var must be 2D");
         assert(range_obs >= 0.0 && "range_obs must be non-negative");
-        assert(range_sigma > 0.0 && "range_sigma must be greater than zero");
-        assert(bearing_sigma > 0.0 && "bearing_sigma must be greater than zero");
+        set_sigmas(Eigen::Vector2d(range_sigma, bearing_sigma));
     }
 
-    Eigen::VectorXd RangeBearingFactor2D::compute_residual() const
+    void RangeBearingFactor2D::compute_raw_residual(Eigen::Ref<Eigen::VectorXd> result) const
     {
-        Eigen::VectorXd result(residual_size());
-        compute_residual(result);
-        return result;
-    }
-
-    void RangeBearingFactor2D::compute_residual(Eigen::Ref<Eigen::VectorXd> result) const
-    {
-        // Get pose state
         Eigen::Vector2d pos_pose = pose_var_->pos_2d();
-
-        // Get landmark position
         Eigen::Vector2d pos_landmark = landmark_var_->value().head<2>();
-
-        // Compute delta in world frame
         Eigen::Vector2d delta_world = pos_landmark - pos_pose;
-
-        // Rotate delta into pose frame
         Eigen::Matrix2d R_T = pose_var_->dcm_2d().transpose();
         Eigen::Vector2d delta_local = R_T * delta_world;
 
-        // Compute predicted range
         double range_pred = delta_local.norm();
-
-        // Compute predicted bearing angle in pose frame
         double bearing_pred = std::atan2(delta_local(1), delta_local(0));
 
-        // Compute residuals
         double range_error = range_pred - range_obs_;
-        double bearing_error = bearing_pred - bearing_angle_obs_;
-        bearing_error = wrap_angle(bearing_error);
+        double bearing_error = wrap_angle(bearing_pred - bearing_angle_obs_);
 
         result.resize(2);
-        result(0) = range_weight_ * range_error;
-        result(1) = bearing_weight_ * bearing_error;
+        result(0) = range_error;
+        result(1) = bearing_error;
     }
 
-    void RangeBearingFactor2D::compute_jacobians(std::vector<Eigen::MatrixXd>& jacobians) const
+    void RangeBearingFactor2D::compute_raw_jacobians(std::vector<Eigen::MatrixXd>& jacobians) const
     {
         ensure_jacobian_count(jacobians, 2);
 
-        // Get pose state
         Eigen::Vector2d pos_pose = pose_var_->pos_2d();
         double theta = pose_var_->theta();
         double c = std::cos(theta);
         double s = std::sin(theta);
 
-        // Get landmark position
         Eigen::Vector2d pos_landmark = landmark_var_->value().head<2>();
-
-        // Compute delta in world and local frames
         Eigen::Vector2d delta_world = pos_landmark - pos_pose;
         Eigen::Matrix2d R_T = pose_var_->dcm_2d().transpose();
         Eigen::Vector2d delta_local = R_T * delta_world;
@@ -85,7 +59,6 @@ namespace factorama
         double r_sq = dx_local * dx_local + dy_local * dy_local;
         double r = std::sqrt(r_sq);
 
-        // Check for degenerate case (landmark at pose position)
         if (r < MIN_DISTANCE_FROM_POSE) {
             throw std::runtime_error("RangeBearingFactor2D: Landmark too close to pose");
         }
@@ -97,22 +70,13 @@ namespace factorama
             if (jacobians[0].rows() != size_ || jacobians[0].cols() != 3) {
                 jacobians[0].resize(size_, 3);
             }
-
-            // First row: derivatives of range w.r.t. pose
-            // ∂range/∂px = -(dx_local * cos - dy_local * sin) / r
-            // ∂range/∂py = -(dx_local * sin + dy_local * cos) / r
-            // ∂range/∂theta = 0
-            jacobians[0](0, 0) = -range_weight_ * (dx_local * c - dy_local * s) / r;
-            jacobians[0](0, 1) = -range_weight_ * (dx_local * s + dy_local * c) / r;
+            jacobians[0](0, 0) = -(dx_local * c - dy_local * s) / r;
+            jacobians[0](0, 1) = -(dx_local * s + dy_local * c) / r;
             jacobians[0](0, 2) = 0.0;
 
-            // Second row: derivatives of bearing w.r.t. pose
-            // ∂bearing/∂px = (dy_local * cos + dx_local * sin) / r^2
-            // ∂bearing/∂py = (dy_local * sin - dx_local * cos) / r^2
-            // ∂bearing/∂theta = -1
-            jacobians[0](1, 0) = bearing_weight_ * (dy_local * c + dx_local * s) / r_sq;
-            jacobians[0](1, 1) = bearing_weight_ * (dy_local * s - dx_local * c) / r_sq;
-            jacobians[0](1, 2) = -bearing_weight_;
+            jacobians[0](1, 0) = (dy_local * c + dx_local * s) / r_sq;
+            jacobians[0](1, 1) = (dy_local * s - dx_local * c) / r_sq;
+            jacobians[0](1, 2) = -1.0;
         }
 
         // --- Jacobian w.r.t. landmark [x, y] (2x2) ---
@@ -122,18 +86,11 @@ namespace factorama
             if (jacobians[1].rows() != size_ || jacobians[1].cols() != 2) {
                 jacobians[1].resize(size_, 2);
             }
+            jacobians[1](0, 0) = (dx_local * c - dy_local * s) / r;
+            jacobians[1](0, 1) = (dx_local * s + dy_local * c) / r;
 
-            // First row: derivatives of range w.r.t. landmark
-            // ∂range/∂lx = (dx_local * cos - dy_local * sin) / r
-            // ∂range/∂ly = (dx_local * sin + dy_local * cos) / r
-            jacobians[1](0, 0) = range_weight_ * (dx_local * c - dy_local * s) / r;
-            jacobians[1](0, 1) = range_weight_ * (dx_local * s + dy_local * c) / r;
-
-            // Second row: derivatives of bearing w.r.t. landmark
-            // ∂bearing/∂lx = -(dy_local * cos + dx_local * sin) / r^2
-            // ∂bearing/∂ly = -(dy_local * sin - dx_local * cos) / r^2
-            jacobians[1](1, 0) = -bearing_weight_ * (dy_local * c + dx_local * s) / r_sq;
-            jacobians[1](1, 1) = -bearing_weight_ * (dy_local * s - dx_local * c) / r_sq;
+            jacobians[1](1, 0) = -(dy_local * c + dx_local * s) / r_sq;
+            jacobians[1](1, 1) = -(dy_local * s - dx_local * c) / r_sq;
         }
     }
 

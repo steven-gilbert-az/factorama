@@ -4,7 +4,7 @@
 namespace factorama
 {
 
-    void InverseRangeBearingFactor::compute_jacobians(std::vector<Eigen::MatrixXd>& jacobians_out) const
+    void InverseRangeBearingFactor::compute_raw_jacobians(std::vector<Eigen::MatrixXd>& jacobians_out) const
     {
         ensure_jacobian_count(jacobians_out, 2);
 
@@ -33,11 +33,10 @@ namespace factorama
                 jacobians_out[0].resize(size_, 6);
             }
             jacobians_out[0].setZero();
-            jacobians_out[0].block<3, 3>(0, 0) = -weight_ * d_bearing_d_pos * dcm_CW;
+            jacobians_out[0].block<3, 3>(0, 0) = -d_bearing_d_pos * dcm_CW;
 
-            // Rotation part
             Eigen::Matrix3d skew = -skew_symmetric(pos_C);
-            jacobians_out[0].block<3, 3>(0, 3) = weight_ * d_bearing_d_pos * skew;
+            jacobians_out[0].block<3, 3>(0, 3) = d_bearing_d_pos * skew;
         }
 
         // Jacobian w.r.t. inverse range
@@ -48,7 +47,7 @@ namespace factorama
         }
 
         Eigen::Vector3d dir = inverse_range_var_->bearing_W();
-        Eigen::Vector3d d_posW_d_inv = -dir / (inv_range * inv_range); // d(pos_W) / d(inv_range)
+        Eigen::Vector3d d_posW_d_inv = -dir / (inv_range * inv_range);
         Eigen::Vector3d d_posC_d_inv = dcm_CW * d_posW_d_inv;
 
         if (inverse_range_var_->is_constant()) {
@@ -57,9 +56,8 @@ namespace factorama
             if (jacobians_out[1].rows() != size_ || jacobians_out[1].cols() != 1) {
                 jacobians_out[1].resize(size_, 1);
             }
-            jacobians_out[1] = weight_ * d_bearing_d_pos * d_posC_d_inv;
+            jacobians_out[1] = d_bearing_d_pos * d_posC_d_inv;
         }
     }
-
 
 } // namespace factorama
