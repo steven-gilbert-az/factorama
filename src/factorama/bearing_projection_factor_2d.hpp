@@ -57,7 +57,7 @@ namespace factorama
 
         FactorType::FactorTypeEnum type() const override
         {
-            return FactorType::bearing_observation; // Using existing enum for now
+            return FactorType::bearing_projection_2d;
         }
 
         std::vector<Variable *> variables() override { return {pose_, landmark_}; }

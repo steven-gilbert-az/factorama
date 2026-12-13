@@ -58,6 +58,8 @@ class Factor:
         ...
     def type(self) -> FactorType:
         ...
+    def type_name(self) -> str:
+        ...
     def variables(self) -> list[Variable]:
         ...
 class FactorGraph:
@@ -196,7 +198,13 @@ class FactorType:
     pose_position_between: typing.ClassVar[FactorType]  # value = <FactorType.pose_position_between: 7>
     pose_position_prior: typing.ClassVar[FactorType]  # value = <FactorType.pose_position_prior: 5>
     range_bearing_2d: typing.ClassVar[FactorType]  # value = <FactorType.range_bearing_2d: 12>
+    bearing_projection_2d: typing.ClassVar[FactorType]  # value = <FactorType.bearing_projection_2d: 16>
+    coordinate_transform: typing.ClassVar[FactorType]  # value = <FactorType.coordinate_transform: 17>
+    linear_difference: typing.ClassVar[FactorType]  # value = <FactorType.linear_difference: 19>
+    linear_velocity: typing.ClassVar[FactorType]  # value = <FactorType.linear_velocity: 18>
+    orientation_between: typing.ClassVar[FactorType]  # value = <FactorType.orientation_between: 20>
     rotation_prior: typing.ClassVar[FactorType]  # value = <FactorType.rotation_prior: 15>
+    trapezoidal_integration: typing.ClassVar[FactorType]  # value = <FactorType.trapezoidal_integration: 21>
     def __eq__(self, other: typing.Any) -> bool:
         ...
     def __getstate__(self) -> int:
@@ -782,6 +790,8 @@ class Variable:
     def size(self) -> int:
         ...
     def type(self) -> VariableType:
+        ...
+    def type_name(self) -> str:
         ...
     def value(self) -> typing.Annotated[numpy.typing.NDArray[numpy.float64], "[m, 1]"]:
         ...

@@ -25,7 +25,7 @@ namespace factorama
         int residual_size() const override { return size_; }
         double dt() const { return dt_; }
         int initial_index() const { return initial_index_; }
-        FactorType::FactorTypeEnum type() const override { return FactorType::generic_between; }
+        FactorType::FactorTypeEnum type() const override { return FactorType::trapezoidal_integration; }
         std::string name() const override;
 
         std::vector<Variable *> variables() override;

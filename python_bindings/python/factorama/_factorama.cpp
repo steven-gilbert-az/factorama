@@ -81,6 +81,12 @@ PYBIND11_MODULE(_factorama, m) {
         .value("pose_2d_prior", factorama::FactorType::pose_2d_prior)
         .value("pose_2d_between", factorama::FactorType::pose_2d_between)
         .value("rotation_prior", factorama::FactorType::rotation_prior)
+        .value("bearing_projection_2d", factorama::FactorType::bearing_projection_2d)
+        .value("coordinate_transform", factorama::FactorType::coordinate_transform)
+        .value("linear_velocity", factorama::FactorType::linear_velocity)
+        .value("linear_difference", factorama::FactorType::linear_difference)
+        .value("orientation_between", factorama::FactorType::orientation_between)
+        .value("trapezoidal_integration", factorama::FactorType::trapezoidal_integration)
         .value("custom", factorama::FactorType::custom);
 
     // Bind base classes
@@ -91,6 +97,7 @@ PYBIND11_MODULE(_factorama, m) {
         .def("set_value_from_vector", &factorama::Variable::set_value_from_vector)
         .def("apply_increment", &factorama::Variable::apply_increment)
         .def("type", &factorama::Variable::type)
+        .def("type_name", &factorama::Variable::type_name)
         .def("name", &factorama::Variable::name)
         .def("is_constant", &factorama::Variable::is_constant)
         .def("set_constant", &factorama::Variable::set_constant)
@@ -119,7 +126,8 @@ PYBIND11_MODULE(_factorama, m) {
         .def("has_matrix_weight", &factorama::Factor::has_matrix_weight)
         .def("variables", &factorama::Factor::variables)
         .def("name", &factorama::Factor::name)
-        .def("type", &factorama::Factor::type);
+        .def("type", &factorama::Factor::type)
+        .def("type_name", &factorama::Factor::type_name);
 
     // Bind concrete variable classes
     py::class_<factorama::PoseVariable, std::shared_ptr<factorama::PoseVariable>, factorama::Variable>(m, "PoseVariable")

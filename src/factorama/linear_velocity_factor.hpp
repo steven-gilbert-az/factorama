@@ -26,7 +26,7 @@ namespace factorama
                              double sigma = 1.0, int initial_index = 0);
 
         int residual_size() const override { return size_; }
-        FactorType::FactorTypeEnum type() const override { return FactorType::generic_between; }
+        FactorType::FactorTypeEnum type() const override { return FactorType::linear_velocity; }
 
         std::vector<Variable *> variables() override;
 

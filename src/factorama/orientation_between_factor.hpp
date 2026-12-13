@@ -27,7 +27,7 @@ namespace factorama
 
         int residual_size() const override { return 3; }
         Eigen::Matrix3d dcm_21_expected() const { return dcm_21_expected_T_.transpose(); }
-        FactorType::FactorTypeEnum type() const override { return FactorType::generic_between; }
+        FactorType::FactorTypeEnum type() const override { return FactorType::orientation_between; }
         std::string name() const override;
 
         std::vector<Variable *> variables() override;

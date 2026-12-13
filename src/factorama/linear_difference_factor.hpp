@@ -26,7 +26,7 @@ namespace factorama
         int residual_size() const override { return size_; }
         int initial_index() const { return initial_index_; }
         const Eigen::VectorXd& expected_delta() const { return expected_delta_; }
-        FactorType::FactorTypeEnum type() const override { return FactorType::generic_between; }
+        FactorType::FactorTypeEnum type() const override { return FactorType::linear_difference; }
         std::string name() const override;
 
         std::vector<Variable *> variables() override;

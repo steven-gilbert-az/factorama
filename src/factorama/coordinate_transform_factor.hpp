@@ -102,7 +102,7 @@ namespace factorama
             return {rot_AB_, B_origin_A_, scale_AB_, var_A_, var_B_};
         }
 
-        FactorType::FactorTypeEnum type() const override { return FactorType::custom; }
+        FactorType::FactorTypeEnum type() const override { return FactorType::coordinate_transform; }
 
         std::string name() const override { return "CoordinateTransformFactor" + std::to_string(id()); }
 

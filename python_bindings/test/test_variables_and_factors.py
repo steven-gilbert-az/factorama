@@ -294,7 +294,8 @@ def test_bearing_projection_factor_2d():
     
     assert factor.id() == 1
     assert factor.residual_size() == 2  # 2D projection
-    assert factor.type() == factorama.FactorType.bearing_observation  # Uses existing enum
+    assert factor.type() == factorama.FactorType.bearing_projection_2d
+    assert factor.type_name() == 'bearing_projection_2d'
     
     # Compute residual
     residual = factor.compute_residual()
@@ -651,7 +652,8 @@ def test_coordinate_transform_factor():
 
     # Check factor properties
     assert factor.residual_size() == 3
-    assert factor.type() == factorama.FactorType.custom
+    assert factor.type() == factorama.FactorType.coordinate_transform
+    assert factor.type_name() == 'coordinate_transform'
     assert len(factor.variables()) == 5
 
     # Finalize and optimize

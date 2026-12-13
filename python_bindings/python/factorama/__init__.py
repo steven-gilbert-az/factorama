@@ -492,7 +492,7 @@ def _plot_bearing_lines(ax, factors, plot_3d):
         variables = factor.variables()
 
         # 3D Bearing Observation Factor
-        if factor_type == FactorType.bearing_observation:
+        if factor_type in (FactorType.bearing_observation, FactorType.bearing_projection_2d):
             if len(variables) < 2:
                 continue
 

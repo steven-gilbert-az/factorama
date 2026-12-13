@@ -80,6 +80,12 @@ namespace factorama
             pose_2d_prior,
             pose_2d_between,
             rotation_prior,
+            bearing_projection_2d,
+            coordinate_transform,
+            linear_velocity,
+            linear_difference,
+            orientation_between,
+            trapezoidal_integration,
             custom,
             other,
             num_factor_types
@@ -105,6 +111,12 @@ namespace factorama
             names[pose_2d_prior] = "pose_2d_prior";
             names[pose_2d_between] = "pose_2d_between";
             names[rotation_prior] = "rotation_prior";
+            names[bearing_projection_2d] = "bearing_projection_2d";
+            names[coordinate_transform] = "coordinate_transform";
+            names[linear_velocity] = "linear_velocity";
+            names[linear_difference] = "linear_difference";
+            names[orientation_between] = "orientation_between";
+            names[trapezoidal_integration] = "trapezoidal_integration";
             names[custom] = "custom";
             names[other] = "other";
             return names;
@@ -125,7 +137,13 @@ namespace factorama
                           factor_names[pose_orientation_between] != nullptr && factor_names[plane_factor] != nullptr &&
                           factor_names[plane_prior] != nullptr && factor_names[bearing_observation_2d] != nullptr &&
                           factor_names[range_bearing_2d] != nullptr && factor_names[pose_2d_prior] != nullptr &&
-                          factor_names[pose_2d_between] != nullptr && factor_names[rotation_prior] != nullptr,
+                          factor_names[pose_2d_between] != nullptr && factor_names[rotation_prior] != nullptr &&
+                          factor_names[bearing_projection_2d] != nullptr &&
+                          factor_names[coordinate_transform] != nullptr &&
+                          factor_names[linear_velocity] != nullptr &&
+                          factor_names[linear_difference] != nullptr &&
+                          factor_names[orientation_between] != nullptr &&
+                          factor_names[trapezoidal_integration] != nullptr,
                       "FactorType: all factor names must be non-null");
     } // namespace FactorType
 
@@ -164,6 +182,7 @@ namespace factorama
         /// Get the variable type enumeration
         /// @return Type identifier for this variable class
         virtual VariableType::VariableTypeEnum type() const = 0;
+        virtual std::string type_name() const { return VariableType::variable_names[int(type())]; }
 
         /// Create a deep copy of this variable
         /// @return Shared pointer to cloned variable (used for numerical Jacobians)
@@ -290,6 +309,7 @@ namespace factorama
 
         virtual std::string name() const { return FactorType::factor_names[int(type())] + std::to_string(id()); }
         virtual FactorType::FactorTypeEnum type() const = 0;
+        virtual std::string type_name() const { return FactorType::factor_names[int(type())]; }
 
     protected:
         /// Subclasses implement unweighted (physical-unit) residual calculation.
