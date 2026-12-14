@@ -56,6 +56,7 @@ namespace factorama
 
         void set_value_from_vector(const Eigen::VectorXd& x) override;
         void apply_increment(const Eigen::VectorXd& dx) override;
+        Eigen::VectorXd difference_from(const Variable& reference) const override;
 
         /**
          * @brief Get DCM (rotation matrix) from rodrigues vector

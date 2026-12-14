@@ -19,6 +19,10 @@
 #include "factorama/range_bearing_factor_2d.hpp"
 #include "factorama/generic_prior_factor.hpp"
 #include "factorama/coordinate_transform_factor.hpp"
+#include "factorama/linear_difference_factor.hpp"
+#include "factorama/marginalization_prior_factor.hpp"
+#include "factorama/kernels.hpp"
+#include "factorama/numerical_jacobian.hpp"
 #include "factorama/factor_graph.hpp"
 #include "factorama/sparse_optimizer.hpp"
 #include "factorama/kinematic_state.hpp"
@@ -1231,4 +1235,223 @@ TEST_CASE("Kinematics: Bearings-Only Target Tracking (BOTT) with maneuvering own
         REQUIRE((target_states[k].pos->pos_W() - target_gt).norm() < 0.05);
         REQUIRE((target_states[k].vel->value() - target_vel).norm() < 0.05);
     }
+}
+
+TEST_CASE("Marginalization: linear chain matches full-batch posterior mean and covariance", "[marginalization]")
+{
+    // Build identical 4-state linear chain in two graphs: batch vs sliding-window marginalized.
+    // x0 --(diff01)-- x1 --(diff12)-- x2 --(diff23)-- x3, with priors on x0 and x3 and a loop edge x0-x2.
+    auto build_chain = [](std::vector<std::shared_ptr<PositionVariable>>& xs) {
+        auto g = std::make_shared<FactorGraph>();
+        xs.clear();
+        for (int i = 0; i < 4; ++i) {
+            xs.push_back(g->emplace_variable<PositionVariable>(Eigen::Vector3d(i * 1.1, -0.3 * i, 0.2 * i)));
+        }
+        g->emplace_factor<GenericPriorFactor>(xs[0], Eigen::Vector3d(0.0, 0.0, 0.0), 0.15);
+        g->emplace_factor<GenericPriorFactor>(xs[3], Eigen::Vector3d(3.1, 0.2, -0.1), 0.25);
+        g->emplace_factor<LinearDifferenceFactor>(xs[0], xs[1], Eigen::Vector3d(1.0, 0.1, 0.0), 0.2);
+        g->emplace_factor<LinearDifferenceFactor>(xs[1], xs[2], Eigen::Vector3d(1.05, -0.05, 0.1), 0.18);
+        g->emplace_factor<LinearDifferenceFactor>(xs[2], xs[3], Eigen::Vector3d(0.95, 0.15, -0.05), 0.22);
+        // Add a non-adjacent link x0 -> x2 so boundary has >1 variable when x0 is marginalized
+        g->emplace_factor<LinearDifferenceFactor>(xs[0], xs[2], Eigen::Vector3d(2.02, 0.04, 0.08), 0.3);
+        return g;
+    };
+
+    OptimizerSettings settings;
+    settings.method = OptimizerMethod::GaussNewton;
+    settings.max_num_iterations = 50;
+    settings.step_tolerance = 1e-12;
+    settings.residual_tolerance = 1e-12;
+
+    // 1. Full batch solve
+    std::vector<std::shared_ptr<PositionVariable>> batch_xs;
+    auto batch_graph = build_chain(batch_xs);
+    batch_graph->finalize_structure();
+    SparseOptimizer batch_opt;
+    batch_opt.setup(batch_graph, settings);
+    batch_opt.optimize();
+    REQUIRE(batch_opt.current_stats_.status == OptimizerStatus::SUCCESS);
+    batch_opt.prepare_to_estimate_covariances();
+
+    bool ok_b2 = false, ok_b3 = false, ok_b23 = false;
+    const Eigen::MatrixXd cov_b2 = batch_opt.estimate_covariance(batch_xs[2], ok_b2);
+    const Eigen::MatrixXd cov_b3 = batch_opt.estimate_covariance(batch_xs[3], ok_b3);
+    const Eigen::MatrixXd cov_b23 = batch_opt.estimate_covariance(batch_xs[2], batch_xs[3], ok_b23);
+    REQUIRE(ok_b2);
+    REQUIRE(ok_b3);
+    REQUIRE(ok_b23);
+
+    // 2. Sliding-window: marginalize x0, then marginalize x1 (verifying rollup into 1 prior!)
+    std::vector<std::shared_ptr<PositionVariable>> sw_xs;
+    auto sw_graph = build_chain(sw_xs);
+
+    auto prior1 = sw_graph->marginalize_variables({sw_xs[0]->id()});
+    REQUIRE(prior1 != nullptr);
+    REQUIRE(prior1->type() == FactorType::marginalization_prior);
+    REQUIRE(prior1->type_name() == "marginalization_prior");
+    REQUIRE(sw_graph->get_variable(sw_xs[0]->id()) == nullptr);
+
+    // Second marginalization should absorb prior1 and roll everything into ONE single MarginalizationPriorFactor
+    auto prior2 = sw_graph->marginalize_variables({sw_xs[1]->id()});
+    REQUIRE(prior2 != nullptr);
+    REQUIRE(sw_graph->get_variable(sw_xs[1]->id()) == nullptr);
+    int marg_count = 0;
+    for (const auto& f : sw_graph->get_all_factors()) {
+        if (f->type() == FactorType::marginalization_prior) {
+            marg_count++;
+        }
+    }
+    REQUIRE(marg_count == 1);
+
+    sw_graph->finalize_structure();
+    SparseOptimizer sw_opt;
+    sw_opt.setup(sw_graph, settings);
+    sw_opt.optimize();
+    REQUIRE(sw_opt.current_stats_.status == OptimizerStatus::SUCCESS);
+    sw_opt.prepare_to_estimate_covariances();
+
+    // Posterior mean & covariance on {x2, x3} must match full batch identically
+    REQUIRE((sw_xs[2]->pos_W() - batch_xs[2]->pos_W()).norm() < 1e-9);
+    REQUIRE((sw_xs[3]->pos_W() - batch_xs[3]->pos_W()).norm() < 1e-9);
+
+    bool ok_s2 = false, ok_s3 = false, ok_s23 = false;
+    const Eigen::MatrixXd cov_s2 = sw_opt.estimate_covariance(sw_xs[2], ok_s2);
+    const Eigen::MatrixXd cov_s3 = sw_opt.estimate_covariance(sw_xs[3], ok_s3);
+    const Eigen::MatrixXd cov_s23 = sw_opt.estimate_covariance(sw_xs[2], sw_xs[3], ok_s23);
+    REQUIRE(ok_s2);
+    REQUIRE(ok_s3);
+    REQUIRE(ok_s23);
+    REQUIRE((cov_s2 - cov_b2).norm() < 1e-9);
+    REQUIRE((cov_s3 - cov_b3).norm() < 1e-9);
+    REQUIRE((cov_s23 - cov_b23).norm() < 1e-9);
+}
+
+TEST_CASE("Marginalization: nonlinear SE(3) + landmark sliding window and edge cases", "[marginalization]")
+{
+    // 3 camera poses observing 5 landmarks; pose 0 is anchored via PosePriorFactor.
+    // After solving, marginalize pose 0 + exclusive landmark 0, verify Jacobian & covariance preservation,
+    // then add pose 3 observing the remaining landmarks (with NO global anchor left except the marg prior!).
+    auto graph = std::make_shared<FactorGraph>();
+
+    const std::vector<Eigen::Vector3d> gt_positions = {
+        {0.0, 0.0, 0.0},
+        {2.0, 0.2, -0.1},
+        {4.0, -0.2, 0.1},
+        {6.0, 0.3, -0.15},
+    };
+    const std::vector<Eigen::Matrix3d> gt_dcms = {
+        Eigen::Matrix3d::Identity(),
+        ExpMapSO3(Eigen::Vector3d(0.02, -0.05, 0.01)),
+        ExpMapSO3(Eigen::Vector3d(-0.03, 0.04, -0.02)),
+        ExpMapSO3(Eigen::Vector3d(0.01, -0.03, 0.04)),
+    };
+    const std::vector<Eigen::Vector3d> gt_lms = {
+        {-1.0,  1.2, 7.0}, // observed by poses 0 and 1, then marginalized with pose 0
+        { 1.5, -1.8, 6.0},
+        { 3.0,  2.2, 9.0},
+        { 5.5, -1.5, 7.5},
+        { 2.5,  0.3, 12.0},
+        { 7.0,  1.6, 6.5},
+        { 4.0, -2.5, 11.0},
+    };
+
+    std::vector<std::shared_ptr<PoseVariable>> poses;
+    for (int i = 0; i < 3; ++i) {
+        poses.push_back(graph->emplace_variable<PoseVariable>(
+            gt_positions[i] + Eigen::Vector3d(0.05 * i, -0.03 * i, 0.02 * i),
+            ExpMapSO3(Eigen::Vector3d(0.01 * i, -0.01 * i, 0.0)) * gt_dcms[i]));
+    }
+    std::vector<std::shared_ptr<PositionVariable>> lms;
+    for (size_t j = 0; j < gt_lms.size(); ++j) {
+        lms.push_back(graph->emplace_variable<PositionVariable>(
+            gt_lms[j] + Eigen::Vector3d(0.08, -0.06, 0.1)));
+    }
+
+    // Anchor pose 0 with a 6-DOF prior and pose 0->1 relative pose between factor
+    graph->emplace_factor<PosePriorFactor>(poses[0], gt_positions[0], gt_dcms[0], 0.05, 0.01);
+    auto rel01 = graph->emplace_variable<PoseVariable>(gt_positions[1] - gt_positions[0],
+                                                       gt_dcms[0] * gt_dcms[1].transpose());
+    rel01->set_constant(true);
+    graph->emplace_factor<PoseBetweenFactor>(poses[0], poses[1], rel01, 0.05, 0.01, false);
+
+    auto add_obs = [&](int pi, size_t lj, bool with_kernel = false) {
+        const Eigen::Vector3d b = (gt_dcms[pi] * (gt_lms[lj] - gt_positions[pi])).normalized();
+        auto f = graph->emplace_factor<BearingObservationFactor>(poses[pi], lms[lj], b, 0.01);
+        if (with_kernel) {
+            f->set_kernel(std::make_shared<HuberKernel>(2.0));
+        }
+    };
+    for (int i = 0; i < 3; ++i) {
+        for (size_t j = 0; j < gt_lms.size(); ++j) {
+            if (j == 0 && i == 2) continue; // lm 0 only seen by poses 0 and 1
+            add_obs(i, j, /*with_kernel=*/(i == 0 && j == 1));
+        }
+    }
+
+    OptimizerSettings settings;
+    settings.method = OptimizerMethod::LevenbergMarquardt;
+    settings.max_num_iterations = 80;
+    settings.step_tolerance = 1e-10;
+    settings.residual_tolerance = 1e-12;
+
+    graph->finalize_structure();
+    SparseOptimizer opt;
+    opt.setup(graph, settings);
+    opt.optimize();
+    REQUIRE(opt.current_stats_.status == OptimizerStatus::SUCCESS);
+    opt.prepare_to_estimate_covariances();
+
+    bool cov_ok_before = false;
+    const Eigen::MatrixXd cov_p1_before = opt.estimate_covariance(poses[1], cov_ok_before);
+    REQUIRE(cov_ok_before);
+
+    // Marginalize pose 0, rel01 (constant), and lm 0
+    auto marg_prior = graph->marginalize_variables({poses[0]->id(), rel01->id(), lms[0]->id()});
+    REQUIRE(marg_prior != nullptr);
+
+    // Verify analytical Jacobians match numerical Jacobians at linearization point (dx == 0)
+    std::vector<Eigen::MatrixXd> J_ana, J_num;
+    marg_prior->compute_jacobians(J_ana);
+    ComputeNumericalJacobians(*marg_prior, J_num, 1e-6);
+    REQUIRE(J_ana.size() == J_num.size());
+    for (size_t i = 0; i < J_ana.size(); ++i) {
+        REQUIRE((J_ana[i] - J_num[i]).norm() < 1e-6);
+    }
+
+    // Posterior covariance on pose 1 at the linearization point must match pre-marginalization covariance!
+    graph->finalize_structure();
+    SparseOptimizer opt_after;
+    opt_after.setup(graph, settings);
+    opt_after.optimize();
+    REQUIRE(opt_after.current_stats_.status == OptimizerStatus::SUCCESS);
+    opt_after.prepare_to_estimate_covariances();
+    bool cov_ok_after = false;
+    const Eigen::MatrixXd cov_p1_after = opt_after.estimate_covariance(poses[1], cov_ok_after);
+    REQUIRE(cov_ok_after);
+    REQUIRE((cov_p1_after - cov_p1_before).norm() < 1e-6);
+
+    // Slide window forward: add pose 3 observing remaining landmarks 1..4 (perturbed initial guess)
+    auto pose3 = graph->emplace_variable<PoseVariable>(
+        gt_positions[3] + Eigen::Vector3d(0.4, -0.3, 0.25),
+        ExpMapSO3(Eigen::Vector3d(0.08, -0.06, 0.05)) * gt_dcms[3]);
+    poses.push_back(pose3);
+    for (size_t j = 1; j < gt_lms.size(); ++j) {
+        add_obs(3, j);
+    }
+
+    graph->finalize_structure();
+    SparseOptimizer opt_slide;
+    opt_slide.setup(graph, settings);
+    opt_slide.optimize();
+    REQUIRE(opt_slide.current_stats_.status == OptimizerStatus::SUCCESS);
+    REQUIRE((pose3->pos_W() - gt_positions[3]).norm() < 1e-3);
+    REQUIRE(LogMapSO3(pose3->dcm_CW() * gt_dcms[3].transpose()).norm() < 1e-3);
+
+    // Edge case: disconnected / isolated variable returns nullptr and removes cleanly
+    auto isolated = graph->emplace_variable<PositionVariable>(Eigen::Vector3d(10.0, 20.0, 30.0));
+    auto disabled_f = graph->emplace_factor<GenericPriorFactor>(isolated, Eigen::Vector3d(10.0, 20.0, 30.0), 1.0);
+    disabled_f->set_enabled(false);
+    auto none_prior = graph->marginalize_variables({isolated->id()});
+    REQUIRE(none_prior == nullptr);
+    REQUIRE(graph->get_variable(isolated->id()) == nullptr);
 }

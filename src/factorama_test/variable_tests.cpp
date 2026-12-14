@@ -3,6 +3,7 @@
 
 #include "factorama_test/test_utils.hpp"
 
+#include "factorama/numerical_jacobian.hpp"
 #include "factorama/generic_variable.hpp"
 #include "factorama/inverse_range_variable.hpp"
 #include "factorama/position_variable.hpp"
@@ -490,4 +491,98 @@ TEST_CASE("SimilarityTransformVariable basic properties, increment, and clone", 
 
     REQUIRE_THROWS_AS(SimilarityTransformVariable(0, t0, R0, 0.0), std::invalid_argument);
     REQUIRE_THROWS_AS(SimilarityTransformVariable(0, t0, R0, -1.0), std::invalid_argument);
+}
+
+namespace
+{
+    void VerifyVariableDifference(const Variable& base, const Eigen::VectorXd& dx, bool expect_identity_jacobian = true)
+    {
+        REQUIRE(dx.size() == base.size());
+
+        // 1. Self-difference must be zero
+        REQUIRE(base.difference_from(base).norm() < 1e-12);
+
+        // 2. Forward round-trip: (base ⊕ dx) ⊟ base == dx
+        auto moved = base.clone();
+        moved->apply_increment(dx);
+        const Eigen::VectorXd recovered_dx = moved->difference_from(base);
+        if (expect_identity_jacobian) {
+            REQUIRE((recovered_dx - dx).norm() < 1e-10);
+        }
+
+        // 3. Reverse round-trip: base ⊕ (moved ⊟ base) reproduces moved
+        auto reconstructed = base.clone();
+        reconstructed->apply_increment(recovered_dx);
+        REQUIRE(reconstructed->difference_from(*moved).norm() < 1e-10);
+
+        // 4. Local derivative at dx = 0 matches identity (for full-rank manifolds)
+        const Eigen::MatrixXd J_num = ComputeNumericalDifferenceJacobian(base);
+        if (expect_identity_jacobian) {
+            REQUIRE((J_num - Eigen::MatrixXd::Identity(base.size(), base.size())).norm() < 1e-6);
+        }
+    }
+} // namespace
+
+TEST_CASE("Variable::difference_from round-trips with apply_increment across all variable types", "[variable][difference_from]")
+{
+    SECTION("PositionVariable") {
+        PositionVariable v(1, Eigen::Vector3d(1.5, -2.3, 4.1));
+        VerifyVariableDifference(v, Eigen::Vector3d(-0.4, 0.7, 1.2));
+    }
+
+    SECTION("GenericVariable") {
+        Eigen::VectorXd x(5);
+        x << 1.0, -2.0, 3.5, 0.2, -0.8;
+        Eigen::VectorXd dx(5);
+        dx << 0.3, 0.1, -0.5, 0.9, -0.2;
+        GenericVariable v(2, x);
+        VerifyVariableDifference(v, dx);
+    }
+
+    SECTION("InverseRangeVariable") {
+        InverseRangeVariable v(3, Eigen::Vector3d(0.0, 0.0, 0.0), Eigen::Vector3d(0.0, 0.0, 1.0), 5.0);
+        Eigen::VectorXd dx(1);
+        dx << 0.05;
+        VerifyVariableDifference(v, dx);
+    }
+
+    SECTION("RotationVariable") {
+        RotationVariable v(4, ExpMapSO3(Eigen::Vector3d(0.4, -0.6, 0.8)));
+        VerifyVariableDifference(v, Eigen::Vector3d(-0.25, 0.35, -0.15));
+    }
+
+    SECTION("PoseVariable") {
+        PoseVariable v(5, Eigen::Vector3d(2.0, -3.0, 5.0), ExpMapSO3(Eigen::Vector3d(0.3, -0.5, 0.7)));
+        Eigen::Matrix<double, 6, 1> dx;
+        dx << 0.6, -0.4, 0.8, 0.2, -0.35, 0.15;
+        VerifyVariableDifference(v, dx);
+    }
+
+    SECTION("Pose2DVariable (including pi wrap-around)") {
+        Pose2DVariable v(6, Eigen::Vector3d(1.0, -2.0, PI - 0.15));
+        Eigen::Vector3d dx(0.5, -0.3, 0.4); // crosses +pi -> -pi boundary!
+        VerifyVariableDifference(v, dx);
+    }
+
+    SECTION("SimilarityTransformVariable") {
+        SimilarityTransformVariable v(7, Eigen::Vector3d(3.0, -1.0, 2.0),
+                                      ExpMapSO3(Eigen::Vector3d(-0.4, 0.2, 0.6)), 1.8);
+        Eigen::Matrix<double, 7, 1> dx;
+        dx << -0.5, 0.8, 0.3, 0.15, -0.25, 0.3, -0.4;
+        VerifyVariableDifference(v, dx);
+    }
+
+    SECTION("PlaneVariable (tangent-space consistency)") {
+        const Eigen::Vector3d n = Eigen::Vector3d(1.0, 2.0, 3.0).normalized();
+        PlaneVariable v(8, n, -4.5);
+        // Pick a tangent increment orthogonal to n
+        Eigen::Vector3d tangent = n.cross(Eigen::Vector3d::UnitX()).normalized() * 0.05;
+        Eigen::Vector4d dx;
+        dx << tangent, 0.25;
+        VerifyVariableDifference(v, dx, /*expect_identity_jacobian=*/false);
+        const Eigen::MatrixXd J_num = ComputeNumericalDifferenceJacobian(v);
+        Eigen::Matrix4d expected = Eigen::Matrix4d::Identity();
+        expected.topLeftCorner<3, 3>() = Eigen::Matrix3d::Identity() - n * n.transpose();
+        REQUIRE((J_num - expected).norm() < 1e-6);
+    }
 }

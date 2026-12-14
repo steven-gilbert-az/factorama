@@ -2,6 +2,7 @@
 #include <Eigen/Dense>
 #include <vector>
 #include <cassert>
+#include "factorama/base_types.hpp"
 
 namespace factorama
 {
@@ -77,6 +78,38 @@ namespace factorama
                 }
             }
         }
+    }
+
+    /**
+     * @brief Numerically verify that a Variable's `difference_from()` is consistent with `apply_increment()`.
+     *
+     * Computes the central-difference derivative of `((var ⊕ δ) ⊟ var)` at `δ = 0`, where `⊕` is
+     * `apply_increment()` and `⊟` is `difference_from()`. For any full-rank variable parameterization
+     * (Euclidean, SO(3), SE(3), SE(2), Sim(3)), this matrix must equal the identity `I`.
+     *
+     * @param var Variable state at which to evaluate the local consistency Jacobian
+     * @param epsilon Central-difference step size
+     * @return `var.size() x var.size()` numerical Jacobian matrix
+     */
+    inline Eigen::MatrixXd ComputeNumericalDifferenceJacobian(const Variable& var, double epsilon = 1e-6)
+    {
+        const int dim = var.size();
+        Eigen::MatrixXd J = Eigen::MatrixXd::Zero(dim, dim);
+        for (int k = 0; k < dim; ++k) {
+            Eigen::VectorXd step = Eigen::VectorXd::Zero(dim);
+            step[k] = epsilon;
+
+            auto plus_var = var.clone();
+            plus_var->apply_increment(step);
+            const Eigen::VectorXd d_plus = plus_var->difference_from(var);
+
+            auto minus_var = var.clone();
+            minus_var->apply_increment(-step);
+            const Eigen::VectorXd d_minus = minus_var->difference_from(var);
+
+            J.col(k) = (d_plus - d_minus) / (2.0 * epsilon);
+        }
+        return J;
     }
 
 } // namespace factorama

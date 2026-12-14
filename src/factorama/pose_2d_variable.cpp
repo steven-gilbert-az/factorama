@@ -38,6 +38,19 @@ namespace factorama
         pose_2d_(2) = wrap_angle(pose_2d_(2));
     }
 
+    Eigen::VectorXd Pose2DVariable::difference_from(const Variable& reference) const
+    {
+        const auto *ref = dynamic_cast<const Pose2DVariable *>(&reference);
+        if (ref == nullptr) {
+            throw std::runtime_error("Pose2DVariable::difference_from(): reference must be a Pose2DVariable");
+        }
+        Eigen::VectorXd dx(3);
+        dx(0) = pose_2d_(0) - ref->pose_2d_(0);
+        dx(1) = pose_2d_(1) - ref->pose_2d_(1);
+        dx(2) = wrap_angle(pose_2d_(2) - ref->pose_2d_(2));
+        return dx;
+    }
+
     VariableType::VariableTypeEnum Pose2DVariable::type() const
     {
         return VariableType::pose_2d;

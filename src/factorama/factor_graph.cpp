@@ -1,4 +1,6 @@
 #include "factorama/factor_graph.hpp"
+#include "factorama/marginalization_prior_factor.hpp"
+#include <unordered_set>
 #include "factorama/numerical_jacobian.hpp"
 #include <algorithm>
 #include <cmath>
@@ -72,7 +74,6 @@ namespace factorama
                                 variables_vector_.end());
         mark_structure_changed();
     }
-
     void FactorGraph::force_remove_variable(int id)
     {
         auto map_it = variables_map_.find(id);
@@ -99,6 +100,95 @@ namespace factorama
                                                }),
                                 variables_vector_.end());
         mark_structure_changed();
+    }
+
+    std::shared_ptr<MarginalizationPriorFactor> FactorGraph::marginalize_variables(
+        const std::vector<int>& variable_ids, double rank_tolerance)
+    {
+        if (variable_ids.empty()) {
+            return nullptr;
+        }
+
+        std::unordered_set<int> elim_id_set;
+        std::vector<std::shared_ptr<Variable>> elim_vars;
+        elim_vars.reserve(variable_ids.size());
+        for (int id : variable_ids) {
+            auto map_it = variables_map_.find(id);
+            if (map_it == variables_map_.end()) {
+                throw std::runtime_error("FactorGraph::marginalize_variables: variable ID " +
+                                         std::to_string(id) + " not found in factor graph.");
+            }
+            if (elim_id_set.insert(id).second) {
+                elim_vars.push_back(map_it->second);
+            }
+        }
+
+        // Gather all factors touching any eliminated variable, and all non-constant boundary variables
+        std::vector<std::shared_ptr<Factor>> incident_factors;
+        std::unordered_set<int> incident_factor_ids;
+        std::vector<std::shared_ptr<Variable>> boundary_vars;
+        std::unordered_set<int> boundary_id_set;
+
+        for (const auto& factor : factors_) {
+            bool touches_elim = false;
+            const auto f_vars = factor->variables();
+            for (const auto& var : f_vars) {
+                if (var != nullptr && elim_id_set.count(var->id()) > 0) {
+                    touches_elim = true;
+                    break;
+                }
+            }
+            if (!touches_elim) {
+                continue;
+            }
+            incident_factors.push_back(factor);
+            incident_factor_ids.insert(factor->id());
+
+            if (!factor->is_enabled()) {
+                continue;
+            }
+            for (const auto& var : f_vars) {
+                if (var == nullptr || var->is_constant() || elim_id_set.count(var->id()) > 0) {
+                    continue;
+                }
+                if (boundary_id_set.insert(var->id()).second) {
+                    boundary_vars.push_back(var);
+                }
+            }
+        }
+
+        // Compute the Schur-complement prior before mutating the graph (exception-safe)
+        auto prior_factor = detail::build_marginalization_prior(
+            AUTO_ID, elim_vars, boundary_vars, incident_factors, rank_tolerance);
+
+        // Remove all incident factors
+        if (!incident_factor_ids.empty()) {
+            for (int fid : incident_factor_ids) {
+                factors_map_.erase(fid);
+            }
+            factors_.erase(std::remove_if(factors_.begin(), factors_.end(),
+                                          [&incident_factor_ids](const std::shared_ptr<Factor>& factor) {
+                                              return incident_factor_ids.count(factor->id()) > 0;
+                                          }),
+                           factors_.end());
+        }
+
+        // Remove all eliminated variables
+        for (int vid : elim_id_set) {
+            variables_map_.erase(vid);
+        }
+        variables_vector_.erase(std::remove_if(variables_vector_.begin(), variables_vector_.end(),
+                                               [&elim_id_set](const std::shared_ptr<Variable>& variable) {
+                                                   return elim_id_set.count(variable->id()) > 0;
+                                               }),
+                                variables_vector_.end());
+
+        if (prior_factor != nullptr) {
+            add_factor(prior_factor);
+        } else {
+            mark_structure_changed();
+        }
+        return prior_factor;
     }
 
     void FactorGraph::remove_factor(int id)

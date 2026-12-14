@@ -47,6 +47,7 @@
 #include <factorama/plane_factor.hpp>
 #include <factorama/plane_prior_factor.hpp>
 #include <factorama/coordinate_transform_factor.hpp>
+#include <factorama/marginalization_prior_factor.hpp>
 #include <factorama/random_utils.hpp>
 
 namespace py = pybind11;
@@ -91,6 +92,7 @@ PYBIND11_MODULE(_factorama, m) {
         .value("trapezoidal_integration", factorama::FactorType::trapezoidal_integration)
         .value("pose_prior", factorama::FactorType::pose_prior)
         .value("pose_between", factorama::FactorType::pose_between)
+        .value("marginalization_prior", factorama::FactorType::marginalization_prior)
         .value("custom", factorama::FactorType::custom);
 
     // Bind base classes
@@ -100,6 +102,7 @@ PYBIND11_MODULE(_factorama, m) {
         .def("value", &factorama::Variable::value, py::return_value_policy::reference)
         .def("set_value_from_vector", &factorama::Variable::set_value_from_vector)
         .def("apply_increment", &factorama::Variable::apply_increment)
+        .def("difference_from", &factorama::Variable::difference_from, py::arg("reference"))
         .def("type", &factorama::Variable::type)
         .def("type_name", &factorama::Variable::type_name)
         .def("name", &factorama::Variable::name)
@@ -387,6 +390,17 @@ PYBIND11_MODULE(_factorama, m) {
              py::arg("angle_sigma") = 1.0)
         .def("transform_type", &factorama::CoordinateTransformFactor::transform_type);
 
+    py::class_<factorama::MarginalizationPriorFactor, std::shared_ptr<factorama::MarginalizationPriorFactor>, factorama::Factor>(m, "MarginalizationPriorFactor")
+        .def(py::init<int, std::vector<std::shared_ptr<factorama::Variable>>,
+                      std::vector<std::shared_ptr<factorama::Variable>>, Eigen::MatrixXd, Eigen::VectorXd>(),
+             "Create a MarginalizationPriorFactor from boundary variables, linearization points, J_0, and e_0",
+             py::arg("id"), py::arg("boundary_variables"), py::arg("linearization_points"),
+             py::arg("J_0"), py::arg("e_0"))
+        .def("sqrt_jacobian", &factorama::MarginalizationPriorFactor::sqrt_jacobian)
+        .def("baseline_residual", &factorama::MarginalizationPriorFactor::baseline_residual)
+        .def("linearization_points", &factorama::MarginalizationPriorFactor::linearization_points)
+        .def("information_matrix", &factorama::MarginalizationPriorFactor::information_matrix);
+
     // Optimizer enums and settings
     py::enum_<factorama::OptimizerMethod>(m, "OptimizerMethod")
         .value("GaussNewton", factorama::OptimizerMethod::GaussNewton)
@@ -450,6 +464,9 @@ PYBIND11_MODULE(_factorama, m) {
              "Remove a variable; fails if any factor still uses it", py::arg("id"))
         .def("force_remove_variable", &factorama::FactorGraph::force_remove_variable,
              "Remove a variable and every factor that references it", py::arg("id"))
+        .def("marginalize_variables", &factorama::FactorGraph::marginalize_variables,
+             "Marginalize variables out of the graph using a Schur-complement prior factor",
+             py::arg("variable_ids"), py::arg("rank_tolerance") = 1e-9)
         .def("remove_factor", &factorama::FactorGraph::remove_factor,
              "Remove a factor", py::arg("id"))
         .def("finalize_structure", &factorama::FactorGraph::finalize_structure)

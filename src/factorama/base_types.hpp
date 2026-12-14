@@ -91,6 +91,7 @@ namespace factorama
             trapezoidal_integration,
             pose_prior,
             pose_between,
+            marginalization_prior,
             custom,
             other,
             num_factor_types
@@ -124,6 +125,7 @@ namespace factorama
             names[trapezoidal_integration] = "trapezoidal_integration";
             names[pose_prior] = "pose_prior";
             names[pose_between] = "pose_between";
+            names[marginalization_prior] = "marginalization_prior";
             names[custom] = "custom";
             names[other] = "other";
             return names;
@@ -152,7 +154,8 @@ namespace factorama
                           factor_names[orientation_between] != nullptr &&
                           factor_names[trapezoidal_integration] != nullptr &&
                           factor_names[pose_prior] != nullptr &&
-                          factor_names[pose_between] != nullptr,
+                          factor_names[pose_between] != nullptr &&
+                          factor_names[marginalization_prior] != nullptr,
                       "FactorType: all factor names must be non-null");
     } // namespace FactorType
 
@@ -187,6 +190,29 @@ namespace factorama
         /// Apply an increment to the current value
         /// @param dx Increment to apply (used by optimization algorithms)
         virtual void apply_increment(const Eigen::VectorXd& dx) = 0;
+
+        /**
+         * @brief Compute the local tangent-space increment `dx` that moves `reference` to `*this`.
+         *
+         * This is the inverse of `apply_increment(dx)`: calling `reference.apply_increment(dx)`
+         * reproduces `*this`.
+         * - For ordinary Euclidean variables (positions, velocities, generic vectors), this is
+         *   simply `this->value() - reference.value()`.
+         * - For rotation/pose/similarity variables, rotational components return the 3D axis-angle
+         *   rotation vector (`LogMapSO3`) or wrapped 2D angle rather than subtracting raw vector elements.
+         *
+         * (In Lie-group / GTSAM terminology, this is the manifold box-minus operator: `*this ⊟ reference`.)
+         *
+         * @param reference Baseline state of the same variable type and dimension
+         * @return Tangent-space increment `dx` of length `size()`
+         */
+        virtual Eigen::VectorXd difference_from(const Variable& reference) const
+        {
+            if (reference.size() != size()) {
+                throw std::runtime_error("Variable::difference_from(): size mismatch");
+            }
+            return value() - reference.value();
+        }
 
         /// Get the variable type enumeration
         /// @return Type identifier for this variable class

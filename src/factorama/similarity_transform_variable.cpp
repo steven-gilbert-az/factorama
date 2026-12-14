@@ -78,6 +78,20 @@ namespace factorama
         recompute_dcm();
     }
 
+    Eigen::VectorXd SimilarityTransformVariable::difference_from(const Variable& reference) const
+    {
+        const auto *ref = dynamic_cast<const SimilarityTransformVariable *>(&reference);
+        if (ref == nullptr) {
+            throw std::runtime_error(
+                "SimilarityTransformVariable::difference_from(): reference must be a SimilarityTransformVariable");
+        }
+        Eigen::VectorXd dx(7);
+        dx.segment<3>(0) = translation() - ref->translation();
+        dx.segment<3>(3) = LogMapSO3(dcm_AB_ * ref->dcm_AB_.transpose());
+        dx[6] = log_scale() - ref->log_scale();
+        return dx;
+    }
+
     void SimilarityTransformVariable::recompute_dcm()
     {
         dcm_AB_ = ExpMapSO3(value_.segment<3>(3));

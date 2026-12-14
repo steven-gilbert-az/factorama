@@ -52,6 +52,15 @@ namespace factorama
             value_ = LogMapSO3(dcm_AB_);
         }
 
+        Eigen::VectorXd difference_from(const Variable& reference) const override
+        {
+            const auto *ref = dynamic_cast<const RotationVariable *>(&reference);
+            if (ref == nullptr) {
+                throw std::runtime_error("RotationVariable::difference_from(): reference must be a RotationVariable");
+            }
+            return LogMapSO3(dcm_AB_ * ref->dcm_AB_.transpose());
+        }
+
         const Eigen::Matrix3d& dcm_AB() const { return dcm_AB_; }
 
         void print(std::ostream& os = std::cout) const override

@@ -6,7 +6,7 @@ import numpy
 import numpy.typing
 import scipy.sparse
 import typing
-__all__: list[str] = ['AUTO_ID', 'BearingObservationFactor', 'BearingObservationFactor2D', 'BearingProjectionFactor2D', 'CoordinateTransformFactor', 'SimilarityTransformVariable', 'PosePriorFactor', 'PoseBetweenFactor', 'CoordinateTransformType', 'ExpMapSO3', 'Factor', 'FactorGraph', 'FactorType', 'GenericBetweenFactor', 'GenericPriorFactor', 'GenericVariable', 'HuberKernel', 'InverseRangeBearingFactor', 'InverseRangeVariable', 'KinematicSigmas', 'LinearDifferenceFactor', 'LinearVelocityFactor', 'LogMapSO3', 'OptimizerMethod', 'OptimizerSettings', 'OptimizerStats', 'OptimizerStatus', 'OrientationBetweenFactor', 'PlaneFactor', 'PlanePriorFactor', 'PlaneVariable', 'Pose2DBetweenFactor', 'Pose2DPriorFactor', 'Pose2DVariable', 'PoseKinematicState', 'PoseOrientationBetweenFactor', 'PoseOrientationPriorFactor', 'PosePositionBetweenFactor', 'PosePositionPriorFactor', 'PoseVariable', 'PositionKinematicState', 'PositionVariable', 'RangeBearingFactor2D', 'ResidualKernel', 'RotationPriorFactor', 'RotationVariable', 'SparseOptimizer', 'TrapezoidalIntegrationFactor', 'Variable', 'VariableType', 'connect_kinematics']
+__all__: list[str] = ['AUTO_ID', 'BearingObservationFactor', 'BearingObservationFactor2D', 'BearingProjectionFactor2D', 'CoordinateTransformFactor', 'MarginalizationPriorFactor', 'SimilarityTransformVariable', 'PosePriorFactor', 'PoseBetweenFactor', 'CoordinateTransformType', 'ExpMapSO3', 'Factor', 'FactorGraph', 'FactorType', 'GenericBetweenFactor', 'GenericPriorFactor', 'GenericVariable', 'HuberKernel', 'InverseRangeBearingFactor', 'InverseRangeVariable', 'KinematicSigmas', 'LinearDifferenceFactor', 'LinearVelocityFactor', 'LogMapSO3', 'OptimizerMethod', 'OptimizerSettings', 'OptimizerStats', 'OptimizerStatus', 'OrientationBetweenFactor', 'PlaneFactor', 'PlanePriorFactor', 'PlaneVariable', 'Pose2DBetweenFactor', 'Pose2DPriorFactor', 'Pose2DVariable', 'PoseKinematicState', 'PoseOrientationBetweenFactor', 'PoseOrientationPriorFactor', 'PosePositionBetweenFactor', 'PosePositionPriorFactor', 'PoseVariable', 'PositionKinematicState', 'PositionVariable', 'RangeBearingFactor2D', 'ResidualKernel', 'RotationPriorFactor', 'RotationVariable', 'SparseOptimizer', 'TrapezoidalIntegrationFactor', 'Variable', 'VariableType', 'connect_kinematics']
 class BearingObservationFactor(Factor):
     def __init__(self, id: typing.SupportsInt, pose_var: PoseVariable, landmark_var: PositionVariable, bearing_C_observed: typing.Annotated[numpy.typing.ArrayLike, numpy.float64, "[3, 1]"], angle_sigma: typing.SupportsFloat = 1.0) -> None:
         """
@@ -38,6 +38,17 @@ class CoordinateTransformFactor(Factor):
     def __init__(self, id: typing.SupportsInt, rot_AB: RotationVariable, var_A: Variable, var_B: Variable, angle_sigma: typing.SupportsFloat = 1.0) -> None:
         ...
     def transform_type(self) -> CoordinateTransformType:
+        ...
+class MarginalizationPriorFactor(Factor):
+    def __init__(self, id: typing.SupportsInt, boundary_variables: collections.abc.Sequence[Variable], linearization_points: collections.abc.Sequence[Variable], J_0: typing.Annotated[numpy.typing.ArrayLike, numpy.float64, "[m, n]"], e_0: typing.Annotated[numpy.typing.ArrayLike, numpy.float64, "[m, 1]"]) -> None:
+        ...
+    def baseline_residual(self) -> typing.Annotated[numpy.typing.NDArray[numpy.float64], "[m, 1]"]:
+        ...
+    def information_matrix(self) -> typing.Annotated[numpy.typing.NDArray[numpy.float64], "[m, n]"]:
+        ...
+    def linearization_points(self) -> list[Variable]:
+        ...
+    def sqrt_jacobian(self) -> typing.Annotated[numpy.typing.NDArray[numpy.float64], "[m, n]"]:
         ...
 class PosePriorFactor(Factor):
     @typing.overload
@@ -146,6 +157,8 @@ class FactorGraph:
         """
         Remove a variable and every factor that references it
         """
+    def marginalize_variables(self, variable_ids: collections.abc.Sequence[typing.SupportsInt], rank_tolerance: typing.SupportsFloat = 1e-09) -> MarginalizationPriorFactor | None:
+        ...
     def get_all_factors(self) -> list[Factor]:
         ...
     def get_factors_for_variable(self, variable_id: typing.SupportsInt) -> list[Factor]:
@@ -257,6 +270,7 @@ class FactorType:
     linear_velocity: typing.ClassVar[FactorType]  # value = <FactorType.linear_velocity: 18>
     orientation_between: typing.ClassVar[FactorType]  # value = <FactorType.orientation_between: 20>
     rotation_prior: typing.ClassVar[FactorType]  # value = <FactorType.rotation_prior: 15>
+    marginalization_prior: typing.ClassVar[FactorType]  # value = <FactorType.marginalization_prior: 24>
     pose_between: typing.ClassVar[FactorType]  # value = <FactorType.pose_between: 23>
     pose_prior: typing.ClassVar[FactorType]  # value = <FactorType.pose_prior: 22>
     trapezoidal_integration: typing.ClassVar[FactorType]  # value = <FactorType.trapezoidal_integration: 21>
@@ -835,6 +849,8 @@ class Variable:
     """
     """
     def apply_increment(self, arg0: typing.Annotated[numpy.typing.ArrayLike, numpy.float64, "[m, 1]"]) -> None:
+        ...
+    def difference_from(self, reference: Variable) -> typing.Annotated[numpy.typing.NDArray[numpy.float64], "[m, 1]"]:
         ...
     def clone(self) -> Variable:
         ...

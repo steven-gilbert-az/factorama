@@ -59,6 +59,18 @@ namespace factorama
         recompute_dcm_CW();
     }
 
+    Eigen::VectorXd PoseVariable::difference_from(const Variable& reference) const
+    {
+        const auto *ref = dynamic_cast<const PoseVariable *>(&reference);
+        if (ref == nullptr) {
+            throw std::runtime_error("PoseVariable::difference_from(): reference must be a PoseVariable");
+        }
+        Eigen::VectorXd dx(6);
+        dx.segment<3>(0) = pos_W() - ref->pos_W();
+        dx.segment<3>(3) = LogMapSO3(dcm_CW_ * ref->dcm_CW_.transpose());
+        return dx;
+    }
+
     const Eigen::Matrix3d& PoseVariable::dcm_CW() const
     {
         return dcm_CW_;

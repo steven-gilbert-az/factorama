@@ -13,6 +13,8 @@
 
 namespace factorama
 {
+    class MarginalizationPriorFactor;
+
     /**
      * @brief Central container for factor graph optimization problems
      *
@@ -85,6 +87,27 @@ namespace factorama
          * @throws std::runtime_error if the variable is not in the graph
          */
         void force_remove_variable(int id);
+
+        /**
+         * @brief Marginalize a set of variables out of the graph using a Schur-complement prior.
+         *
+         * Linearizes every enabled factor touching `variable_ids` at the current variable states,
+         * computes the Schur complement onto the remaining active boundary variables, removes all
+         * specified variables and their incident factors, and—if non-zero information remains on
+         * the boundary—adds a single compressed `MarginalizationPriorFactor`.
+         *
+         * Existing `MarginalizationPriorFactor`s that share any variable with `variable_ids` are
+         * automatically absorbed and rolled into the new single prior. If the eliminated variables
+         * are disconnected or carry zero observable information onto remaining variables, they are
+         * removed cleanly and `nullptr` is returned.
+         *
+         * @param variable_ids IDs of variables to marginalize out
+         * @param rank_tolerance Relative/absolute eigenvalue cutoff for pseudo-inverse and compression
+         * @return The newly added MarginalizationPriorFactor, or nullptr if no prior was needed
+         * @throws std::runtime_error if any ID in `variable_ids` is not in the graph
+         */
+        std::shared_ptr<MarginalizationPriorFactor> marginalize_variables(
+            const std::vector<int>& variable_ids, double rank_tolerance = 1e-9);
 
         /**
          * @brief Remove a factor from the graph
