@@ -1,4 +1,5 @@
 #include "factorama/graph_layout.hpp"
+#include <algorithm>
 #include <stdexcept>
 #include <string>
 
@@ -42,8 +43,10 @@ namespace factorama
             placement.factor = factor.get();
             placement.residual_index = row_offset;
             placement.residual_dim = factor->residual_size();
+            placement.variables = factor->variables();
 
-            for (const auto &variable : factor->variables()) {
+            std::vector<int> used_variable_ids;
+            for (Variable *variable : placement.variables) {
                 if (variable == nullptr) {
                     throw std::runtime_error("Factor: " + factor->name() + " variable was null");
                 }
@@ -52,12 +55,20 @@ namespace factorama
                     continue;
                 }
 
+                if (std::find(used_variable_ids.begin(), used_variable_ids.end(), variable->id()) !=
+                    used_variable_ids.end()) {
+                    throw std::runtime_error("Factor " + factor->name() + " references variable " +
+                                             variable->name() + " more than once");
+                }
+                used_variable_ids.push_back(variable->id());
+
                 auto it = variable_placements_.find(variable->id());
                 if (it == variable_placements_.end()) {
                     throw std::runtime_error("Variable placement not found for variable: " + variable->name() +
                                              ". Variable may not have been added to the factor graph.");
                 }
 
+                placement.active_variables.push_back(variable);
                 placement.variable_column_indices.push_back(it->second.index);
                 placement.variable_dims.push_back(it->second.dim);
             }

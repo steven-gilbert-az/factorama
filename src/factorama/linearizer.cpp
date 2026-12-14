@@ -53,39 +53,16 @@ namespace factorama
             plan.factor = factor;
             plan.residual_index = placement.residual_index;
             plan.residual_dim = placement.residual_dim;
-            plan.variables = factor->variables();
+            plan.variables = placement.variables;
 
-            // TODO: GraphLayout::build() also walks factor->variables() to build FactorPlacement;
-            // consider unifying if the two walks ever need to share more state.
-            std::vector<int> used_variable_ids;
-            for (const auto &variable : plan.variables) {
-                if (variable == nullptr) {
-                    throw std::runtime_error("Linearizer: factor " + factor->name() + " references a null variable");
-                }
-                if (variable->is_constant()) {
-                    continue;
-                }
-
-                if (std::find(used_variable_ids.begin(), used_variable_ids.end(), variable->id()) !=
-                    used_variable_ids.end()) {
-                    throw std::runtime_error("Linearizer: factor " + factor->name() + " references variable " +
-                                             variable->name() + " more than once");
-                }
-                used_variable_ids.push_back(variable->id());
-
-                bool var_valid = false;
-                const VariablePlacement var_placement = layout.variable_placement(variable->id(), var_valid);
-                if (!var_valid) {
-                    throw std::runtime_error("Linearizer: no layout entry for variable " + variable->name() + " (ID " +
-                                             std::to_string(variable->id()) + ")");
-                }
-
+            plan.blocks.reserve(placement.active_variables.size());
+            for (size_t i = 0; i < placement.active_variables.size(); ++i) {
                 JacobianBlock block;
-                block.variable = variable;
+                block.variable = placement.active_variables[i];
                 block.row_base = placement.residual_index;
                 block.rows = placement.residual_dim;
-                block.col_base = var_placement.index;
-                block.cols = var_placement.dim;
+                block.col_base = placement.variable_column_indices[i];
+                block.cols = placement.variable_dims[i];
 
                 total_entries += static_cast<size_t>(block.rows) * static_cast<size_t>(block.cols);
                 plan.blocks.push_back(std::move(block));
@@ -226,8 +203,7 @@ namespace factorama
             const ResidualKernel *kernel = plan.factor->kernel().get();
             double row_scale = 1.0;
             if (kernel != nullptr) {
-                // TODO: Reuses factor->compute_residual() to stay independent of compute_residual() call order;
-                // consider caching per-factor IRLS weights from the most recent residual pass if profiling shows it matters.
+                // Evaluate residual directly so compute_jacobian() stays independent of compute_residual() call order.
                 kernel_residual_scratch_.resize(plan.residual_dim);
                 plan.factor->compute_residual(kernel_residual_scratch_);
                 row_scale = std::sqrt(kernel->weight(kernel_residual_scratch_.squaredNorm()));

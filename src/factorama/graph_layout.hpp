@@ -25,6 +25,10 @@ namespace factorama
         int residual_index = 0; // Start row in the residual vector
         int residual_dim = 0;
 
+        /// All variables in the factor's Jacobian order (including constant variables)
+        std::vector<Variable *> variables;
+        /// Non-constant variables aligned with variable_column_indices and variable_dims
+        std::vector<Variable *> active_variables;
         std::vector<int> variable_column_indices;
         std::vector<int> variable_dims;
     };
