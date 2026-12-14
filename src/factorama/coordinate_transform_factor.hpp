@@ -61,8 +61,8 @@ namespace factorama
         /**
          * @brief Construct coordinate transform factor with a 7-DOF SimilarityTransformVariable
          */
-        CoordinateTransformFactor(int id, SimilarityTransformVariable *transform_AB,
-                                  Variable *var_A, Variable *var_B,
+        CoordinateTransformFactor(int id, std::shared_ptr<SimilarityTransformVariable> transform_AB,
+                                  std::shared_ptr<Variable> var_A, std::shared_ptr<Variable> var_B,
                                   double position_sigma = 1.0,
                                   CoordinateTransformType transform_type = CoordinateTransformType::PositionOnly,
                                   double angle_sigma = -1.0)
@@ -80,7 +80,7 @@ namespace factorama
         /**
          * @brief Convenience constructor for RotationOnly transforms using a 3-DOF RotationVariable
          */
-        CoordinateTransformFactor(int id, RotationVariable *rot_AB, Variable *var_A, Variable *var_B,
+        CoordinateTransformFactor(int id, std::shared_ptr<RotationVariable> rot_AB, std::shared_ptr<Variable> var_A, std::shared_ptr<Variable> var_B,
                                   double angle_sigma = 1.0)
             : transform_AB_(nullptr)
             , rot_AB_(rot_AB)
@@ -107,10 +107,11 @@ namespace factorama
             compute_jacobians(jacobians_out);
         }
 
-        std::vector<Variable *> variables() override
+        std::vector<std::shared_ptr<Variable>> variables() override
         {
-            Variable *xform_var = transform_AB_ ? static_cast<Variable *>(transform_AB_)
-                                                : static_cast<Variable *>(rot_AB_);
+            std::shared_ptr<Variable> xform_var = transform_AB_
+                ? std::static_pointer_cast<Variable>(transform_AB_)
+                : std::static_pointer_cast<Variable>(rot_AB_);
             return {xform_var, var_A_, var_B_};
         }
 
@@ -124,15 +125,15 @@ namespace factorama
             const Eigen::Matrix3d& dcm_AB = transform_dcm();
 
             if (has_position()) {
-                const Eigen::Vector3d pos_A = extract_pos(var_A_);
-                const Eigen::Vector3d pos_B = extract_pos(var_B_);
+                const Eigen::Vector3d pos_A = extract_pos(var_A_.get());
+                const Eigen::Vector3d pos_B = extract_pos(var_B_.get());
                 result.segment<3>(0) = pos_A - transform_AB_->apply(pos_B);
             }
 
             if (has_rotation()) {
                 const int rot_row = has_position() ? 3 : 0;
-                const Eigen::Matrix3d& R_A = extract_dcm(var_A_);
-                const Eigen::Matrix3d& R_B = extract_dcm(var_B_);
+                const Eigen::Matrix3d& R_A = extract_dcm(var_A_.get());
+                const Eigen::Matrix3d& R_B = extract_dcm(var_B_.get());
                 result.segment<3>(rot_row) = LogMapSO3(R_A * dcm_AB * R_B.transpose());
             }
         }
@@ -142,23 +143,23 @@ namespace factorama
             ensure_jacobian_count(jacobians_out, 3);
 
             const Eigen::Matrix3d& dcm_AB = transform_dcm();
-            Variable *xform_var = transform_AB_ ? static_cast<Variable *>(transform_AB_)
-                                                : static_cast<Variable *>(rot_AB_);
+            const Variable *xform_var = transform_AB_ ? static_cast<const Variable *>(transform_AB_.get())
+                                                      : static_cast<const Variable *>(rot_AB_.get());
             const int xform_rot_col = transform_AB_ ? 3 : 0;
 
             double scale = 1.0;
             Eigen::Vector3d rotated_pos_B = Eigen::Vector3d::Zero();
             if (has_position()) {
                 scale = transform_AB_->scale();
-                rotated_pos_B = dcm_AB * extract_pos(var_B_);
+                rotated_pos_B = dcm_AB * extract_pos(var_B_.get());
             }
 
             Eigen::Matrix3d R_A = Eigen::Matrix3d::Identity();
             Eigen::Matrix3d Jl_inv = Eigen::Matrix3d::Identity();
             Eigen::Matrix3d Jr_inv = Eigen::Matrix3d::Identity();
             if (has_rotation()) {
-                R_A = extract_dcm(var_A_);
-                const Eigen::Matrix3d& R_B = extract_dcm(var_B_);
+                R_A = extract_dcm(var_A_.get());
+                const Eigen::Matrix3d& R_B = extract_dcm(var_B_.get());
                 const Eigen::Vector3d e = LogMapSO3(R_A * dcm_AB * R_B.transpose());
                 Jl_inv = compute_inverse_left_jacobian_so3(e);
                 Jr_inv = Jl_inv.transpose();
@@ -259,7 +260,7 @@ namespace factorama
                     throw std::invalid_argument(
                         "CoordinateTransformFactor (Position): requires SimilarityTransformVariable");
                 }
-                if (!is_position_compatible(var_A_) || !is_position_compatible(var_B_)) {
+                if (!is_position_compatible(var_A_.get()) || !is_position_compatible(var_B_.get())) {
                     throw std::invalid_argument(
                         "CoordinateTransformFactor (Position): var_A and var_B must be PositionVariable, PoseVariable, or 3D GenericVariable");
                 }
@@ -269,8 +270,8 @@ namespace factorama
             }
 
             if (has_rotation()) {
-                rot_col_A_ = extract_rot_col_offset(var_A_);
-                rot_col_B_ = extract_rot_col_offset(var_B_);
+                rot_col_A_ = extract_rot_col_offset(var_A_.get());
+                rot_col_B_ = extract_rot_col_offset(var_B_.get());
                 if (rot_col_A_ < 0 || rot_col_B_ < 0) {
                     throw std::invalid_argument(
                         "CoordinateTransformFactor (Rotation): var_A and var_B must be PoseVariable or RotationVariable");
@@ -292,10 +293,10 @@ namespace factorama
             }
         }
 
-        SimilarityTransformVariable *transform_AB_;
-        RotationVariable *rot_AB_;
-        Variable *var_A_;
-        Variable *var_B_;
+        std::shared_ptr<SimilarityTransformVariable> transform_AB_;
+        std::shared_ptr<RotationVariable> rot_AB_;
+        std::shared_ptr<Variable> var_A_;
+        std::shared_ptr<Variable> var_B_;
         CoordinateTransformType transform_type_;
         int rot_col_A_ = -1;
         int rot_col_B_ = -1;

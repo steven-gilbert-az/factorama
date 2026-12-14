@@ -21,7 +21,7 @@ namespace factorama
     class RotationPriorFactor final : public Factor
     {
     public:
-        RotationPriorFactor(int id, RotationVariable *rotation, const Eigen::Matrix3d& dcm_AB_prior, double sigma = 1.0)
+        RotationPriorFactor(int id, std::shared_ptr<RotationVariable> rotation, const Eigen::Matrix3d& dcm_AB_prior, double sigma = 1.0)
             : rotation_(rotation)
             , dcm_AB_prior_(dcm_AB_prior)
             , size_(3)
@@ -33,7 +33,7 @@ namespace factorama
 
         int residual_size() const override { return size_; }
 
-        std::vector<Variable *> variables() override { return {rotation_}; }
+        std::vector<std::shared_ptr<Variable>> variables() override { return {rotation_}; }
 
         std::string name() const override
         {
@@ -68,7 +68,7 @@ namespace factorama
         }
 
     private:
-        RotationVariable *rotation_;
+        std::shared_ptr<RotationVariable> rotation_;
         Eigen::Matrix3d dcm_AB_prior_;
         int size_;
     };

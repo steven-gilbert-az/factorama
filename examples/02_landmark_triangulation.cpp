@@ -65,19 +65,19 @@ void run_example() {
     // Bearing from camera 1 to landmark 1
     Eigen::Vector3d bearing_c1_l1 = (true_landmark1 - camera1->pos_W()).normalized();
     auto factor_c1_l1 = std::make_shared<BearingObservationFactor>(
-        factor_id++, camera1.get(), landmark1.get(), bearing_c1_l1, bearing_sigma);
+        factor_id++, camera1, landmark1, bearing_c1_l1, bearing_sigma);
     graph.add_factor(factor_c1_l1);
     
     // Bearing from camera 2 to landmark 1
     Eigen::Vector3d bearing_c2_l1 = (true_landmark1 - camera2->pos_W()).normalized();
     auto factor_c2_l1 = std::make_shared<BearingObservationFactor>(
-        factor_id++, camera2.get(), landmark1.get(), bearing_c2_l1, bearing_sigma);
+        factor_id++, camera2, landmark1, bearing_c2_l1, bearing_sigma);
     graph.add_factor(factor_c2_l1);
     
     // Bearing from camera 3 to landmark 1
     Eigen::Vector3d bearing_c3_l1 = (true_landmark1 - camera3->pos_W()).normalized();
     auto factor_c3_l1 = std::make_shared<BearingObservationFactor>(
-        factor_id++, camera3.get(), landmark1.get(), bearing_c3_l1, bearing_sigma);
+        factor_id++, camera3, landmark1, bearing_c3_l1, bearing_sigma);
     graph.add_factor(factor_c3_l1);
 
     // Landmark 2 observations
@@ -87,13 +87,13 @@ void run_example() {
     // Bearing from camera 1 to landmark 2
     Eigen::Vector3d bearing_c1_l2 = (true_landmark2 - camera1->pos_W()).normalized();
     auto factor_c1_l2 = std::make_shared<BearingObservationFactor>(
-        factor_id++, camera1.get(), landmark2.get(), bearing_c1_l2, bearing_sigma);
+        factor_id++, camera1, landmark2, bearing_c1_l2, bearing_sigma);
     graph.add_factor(factor_c1_l2);
     
     // Bearing from camera 2 to landmark 2
     Eigen::Vector3d bearing_c2_l2 = (true_landmark2 - camera2->pos_W()).normalized();
     auto factor_c2_l2 = std::make_shared<BearingObservationFactor>(
-        factor_id++, camera2.get(), landmark2.get(), bearing_c2_l2, bearing_sigma);
+        factor_id++, camera2, landmark2, bearing_c2_l2, bearing_sigma);
     graph.add_factor(factor_c2_l2);
 
     std::cout << "Added bearing observations from cameras to landmarks" << std::endl;

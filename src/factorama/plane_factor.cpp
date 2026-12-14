@@ -4,12 +4,12 @@
 namespace factorama
 {
 
-    PlaneFactor::PlaneFactor(int id, Variable *point_var, PlaneVariable *plane_var, double sigma)
+    PlaneFactor::PlaneFactor(int id, std::shared_ptr<Variable> point_var, std::shared_ptr<PlaneVariable> plane_var, double sigma)
         : PlaneFactor(id, point_var, plane_var, sigma, false, 1.0, Eigen::Vector3d::Zero())
     {
     }
 
-    PlaneFactor::PlaneFactor(int id, Variable *point_var, PlaneVariable *plane_var, double sigma,
+    PlaneFactor::PlaneFactor(int id, std::shared_ptr<Variable> point_var, std::shared_ptr<PlaneVariable> plane_var, double sigma,
                              bool do_distance_scaling, double dist_scaling_r0, Eigen::Vector3d dist_scaling_p0)
         : point_var_(point_var)
         , plane_var_(plane_var)
@@ -106,7 +106,7 @@ namespace factorama
         }
     }
 
-    std::vector<Variable *> PlaneFactor::variables()
+    std::vector<std::shared_ptr<Variable>> PlaneFactor::variables()
     {
         return {point_var_, plane_var_};
     }

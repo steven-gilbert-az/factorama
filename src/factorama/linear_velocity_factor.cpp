@@ -3,7 +3,7 @@
 namespace factorama
 {
 
-    LinearVelocityFactor::LinearVelocityFactor(int id, Variable *var_1, Variable *var_2, Variable *velocity_variable,
+    LinearVelocityFactor::LinearVelocityFactor(int id, std::shared_ptr<Variable> var_1, std::shared_ptr<Variable> var_2, std::shared_ptr<Variable> velocity_variable,
                                                double dt, double sigma, int initial_index)
         : var_1_(var_1)
         , var_2_(var_2)
@@ -67,7 +67,7 @@ namespace factorama
         }
     }
 
-    std::vector<Variable *> LinearVelocityFactor::variables()
+    std::vector<std::shared_ptr<Variable>> LinearVelocityFactor::variables()
     {
         return {var_1_, var_2_, velocity_variable_};
     }

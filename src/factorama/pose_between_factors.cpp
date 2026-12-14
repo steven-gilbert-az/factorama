@@ -46,8 +46,8 @@ namespace factorama
         }
     }
 
-    PoseBetweenFactor::PoseBetweenFactor(int id, PoseVariable *pose_a, PoseVariable *pose_b,
-                                         PoseVariable *measured_between, double position_sigma,
+    PoseBetweenFactor::PoseBetweenFactor(int id, std::shared_ptr<PoseVariable> pose_a, std::shared_ptr<PoseVariable> pose_b,
+                                         std::shared_ptr<PoseVariable> measured_between, double position_sigma,
                                          double angle_sigma, bool local_frame)
         : pose_a_(pose_a)
         , pose_b_(pose_b)

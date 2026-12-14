@@ -22,13 +22,13 @@ namespace factorama
     class PlanePriorFactor final : public Factor
     {
     public:
-        PlanePriorFactor(int id, PlaneVariable *plane, const Eigen::Vector3d& normal_prior, double distance_prior,
+        PlanePriorFactor(int id, std::shared_ptr<PlaneVariable> plane, const Eigen::Vector3d& normal_prior, double distance_prior,
                          double normal_sigma = 1.0, double distance_sigma = 1.0);
 
         int residual_size() const override { return size_; }
         FactorType::FactorTypeEnum type() const override { return FactorType::plane_prior; }
 
-        std::vector<Variable *> variables() override;
+        std::vector<std::shared_ptr<Variable>> variables() override;
         std::string name() const override;
 
     protected:
@@ -36,7 +36,7 @@ namespace factorama
         void compute_raw_jacobians(std::vector<Eigen::MatrixXd>& jacobians) const override;
 
     private:
-        PlaneVariable *plane_;
+        std::shared_ptr<PlaneVariable> plane_;
         Eigen::Vector3d normal_prior_;
         double distance_prior_;
         int size_ = 4;

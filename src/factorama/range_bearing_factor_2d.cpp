@@ -5,7 +5,7 @@
 
 namespace factorama
 {
-    RangeBearingFactor2D::RangeBearingFactor2D(int id, Pose2DVariable *pose_var, Variable *landmark_var,
+    RangeBearingFactor2D::RangeBearingFactor2D(int id, std::shared_ptr<Pose2DVariable> pose_var, std::shared_ptr<Variable> landmark_var,
                                                double range_obs, double bearing_angle_obs, double range_sigma,
                                                double bearing_sigma)
         : pose_var_(pose_var)

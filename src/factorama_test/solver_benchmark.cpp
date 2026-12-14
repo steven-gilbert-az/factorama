@@ -242,9 +242,9 @@ namespace
         // Pose graph: absolute priors on the first pose plus position/orientation
         // chains along the trajectory.
         // ------------------------------------------------------------------
-        graph->add_factor(std::make_shared<PosePositionPriorFactor>(factor_id++, poses[0].get(),
+        graph->add_factor(std::make_shared<PosePositionPriorFactor>(factor_id++, poses[0],
                                                                     truth_poses[0].segment<3>(0), 0.1));
-        graph->add_factor(std::make_shared<PoseOrientationPriorFactor>(factor_id++, poses[0].get(),
+        graph->add_factor(std::make_shared<PoseOrientationPriorFactor>(factor_id++, poses[0],
                                                                        ExpMapSO3(camera_rotation), 0.05));
 
         for (int i = 1; i < num_poses; ++i) {
@@ -254,17 +254,17 @@ namespace
             graph->add_variable(diff_variable);
 
             graph->add_factor(std::make_shared<PosePositionBetweenFactor>(
-                factor_id++, poses[i - 1].get(), poses[i].get(), diff_variable.get(), 0.1));
+                factor_id++, poses[i - 1], poses[i], diff_variable, 0.1));
             graph->add_factor(std::make_shared<PoseOrientationBetweenFactor>(
-                factor_id++, poses[i - 1].get(), poses[i].get(), extrinsic_rotation.get(), 0.05));
+                factor_id++, poses[i - 1], poses[i], extrinsic_rotation, 0.05));
         }
 
         graph->add_factor(
-            std::make_shared<RotationPriorFactor>(factor_id++, extrinsic_rotation.get(), Eigen::Matrix3d::Identity(), 0.05));
+            std::make_shared<RotationPriorFactor>(factor_id++, extrinsic_rotation, Eigen::Matrix3d::Identity(), 0.05));
 
         for (int i = 1; i < num_poses; ++i) {
-            graph->add_factor(std::make_shared<LinearVelocityFactor>(factor_id++, poses[i - 1].get(), poses[i].get(),
-                                                                     velocity.get(), 1.0, 0.5));
+            graph->add_factor(std::make_shared<LinearVelocityFactor>(factor_id++, poses[i - 1], poses[i],
+                                                                     velocity, 1.0, 0.5));
         }
 
         // ------------------------------------------------------------------
@@ -278,7 +278,7 @@ namespace
                 bearing.normalize();
 
                 graph->add_factor(std::make_shared<BearingObservationFactor>(
-                    factor_id++, poses[p].get(), landmarks[landmark_index].get(), bearing, 0.1));
+                    factor_id++, poses[p], landmarks[landmark_index], bearing, 0.1));
             }
 
             for (int j = 0; j < cfg.inverse_range_obs_per_pose; ++j) {
@@ -288,7 +288,7 @@ namespace
                 bearing.normalize();
 
                 graph->add_factor(std::make_shared<InverseRangeBearingFactor>(
-                    factor_id++, poses[p].get(), inverse_range_vars[landmark_index].get(), bearing, 0.1));
+                    factor_id++, poses[p], inverse_range_vars[landmark_index], bearing, 0.1));
             }
         }
 
@@ -299,38 +299,38 @@ namespace
         // Weak absolute priors on every landmark keep the bearing-only directions well
         // conditioned even for landmarks that are far from the trajectory.
         for (int i = 0; i < num_landmarks; ++i) {
-            graph->add_factor(std::make_shared<GenericPriorFactor>(factor_id++, landmarks[i].get(),
+            graph->add_factor(std::make_shared<GenericPriorFactor>(factor_id++, landmarks[i],
                                                                    landmark_truth[i], 2.0));
         }
 
         for (int i = 0; i < num_inverse_range; ++i) {
             const double inverse_range = 1.0 / (inverse_range_truth[i] - inverse_range_origin).norm();
-            graph->add_factor(std::make_shared<GenericPriorFactor>(factor_id++, inverse_range_vars[i].get(),
+            graph->add_factor(std::make_shared<GenericPriorFactor>(factor_id++, inverse_range_vars[i],
                                                                    Eigen::VectorXd::Constant(1, inverse_range), 2.0));
         }
 
         for (int i = 0; i < plane_landmark_count; ++i) {
             const int q = std::min(i / kPlaneLandmarksPerPlane, cfg.num_planes - 1);
             graph->add_factor(
-                std::make_shared<PlaneFactor>(factor_id++, landmarks[i].get(), planes[q].get(), 0.1));
+                std::make_shared<PlaneFactor>(factor_id++, landmarks[i], planes[q], 0.1));
         }
 
         for (int q = 0; q < cfg.num_planes; ++q) {
-            graph->add_factor(std::make_shared<PlanePriorFactor>(factor_id++, planes[q].get(),
+            graph->add_factor(std::make_shared<PlanePriorFactor>(factor_id++, planes[q],
                                                                  plane_truth[q].normal, plane_truth[q].distance,
                                                                  0.05, 0.1));
             // The plane has a redundant radial direction in its 4-parameter form, so keep the
             // raw value pinned as well. Weak, but it removes the null space from J^T J.
             graph->add_factor(std::make_shared<GenericPriorFactor>(
-                factor_id++, planes[q].get(), planes[q]->value(), 1.0));
+                factor_id++, planes[q], planes[q]->value(), 1.0));
         }
 
         for (int c = 0; c < cfg.num_coordinate_pairs; ++c) {
             const int index_a = coordinate_base + 2 * c;
             const int index_b = index_a + 1;
             graph->add_factor(std::make_shared<CoordinateTransformFactor>(
-                factor_id++, sim_transform.get(), landmarks[index_a].get(),
-                landmarks[index_b].get(), 0.2));
+                factor_id++, sim_transform, landmarks[index_a],
+                landmarks[index_b], 0.2));
         }
 
         for (int k = 0; k < cfg.num_generic_between; ++k) {
@@ -342,12 +342,12 @@ namespace
             graph->add_variable(diff_variable);
 
             graph->add_factor(std::make_shared<GenericBetweenFactor>(
-                factor_id++, landmarks[index_a].get(), landmarks[index_b].get(), diff_variable.get(), 0.2));
+                factor_id++, landmarks[index_a], landmarks[index_b], diff_variable, 0.2));
         }
 
         Eigen::Matrix<double, 7, 1> sim_prior;
         sim_prior << origin_A_truth, Eigen::Vector3d::Zero(), std::log(scale_truth);
-        graph->add_factor(std::make_shared<GenericPriorFactor>(factor_id++, sim_transform.get(), sim_prior, 0.5));
+        graph->add_factor(std::make_shared<GenericPriorFactor>(factor_id++, sim_transform, sim_prior, 0.5));
 
         return graph;
     }

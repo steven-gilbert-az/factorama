@@ -40,12 +40,12 @@ namespace factorama
          * @param range_sigma Standard deviation of range measurement
          * @param bearing_sigma Standard deviation of angular measurement (radians)
          */
-        RangeBearingFactor2D(int id, Pose2DVariable *pose_var, Variable *landmark_var, double range_obs,
+        RangeBearingFactor2D(int id, std::shared_ptr<Pose2DVariable> pose_var, std::shared_ptr<Variable> landmark_var, double range_obs,
                              double bearing_angle_obs, double range_sigma = 1.0, double bearing_sigma = 1.0);
 
         int residual_size() const override { return size_; }
 
-        std::vector<Variable *> variables() override { return {pose_var_, landmark_var_}; }
+        std::vector<std::shared_ptr<Variable>> variables() override { return {pose_var_, landmark_var_}; }
 
         double range_obs() const { return range_obs_; }
         double bearing_angle_obs() const { return bearing_angle_obs_; }
@@ -62,8 +62,8 @@ namespace factorama
         void compute_raw_jacobians(std::vector<Eigen::MatrixXd>& jacobians) const override;
 
     private:
-        Pose2DVariable *pose_var_;
-        Variable *landmark_var_;
+        std::shared_ptr<Pose2DVariable> pose_var_;
+        std::shared_ptr<Variable> landmark_var_;
         double range_obs_;
         double bearing_angle_obs_;
         int size_ = 2;

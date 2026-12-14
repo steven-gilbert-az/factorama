@@ -21,7 +21,7 @@ namespace factorama
             throw std::runtime_error("Variable with ID " + std::to_string(variable->id()) +
                                      " already exists in factor graph. Variable IDs must be unique.");
         }
-        variables_map_[variable->id()] = variable.get();
+        variables_map_[variable->id()] = variable;
         variables_vector_.push_back(variable);
         mark_structure_changed();
         return variable->id();
@@ -41,7 +41,7 @@ namespace factorama
             throw std::runtime_error("Factor with ID " + std::to_string(factor->id()) +
                                      " already exists in factor graph. Factor IDs must be unique.");
         }
-        factors_map_[factor->id()] = factor.get();
+        factors_map_[factor->id()] = factor;
         factors_.push_back(factor);
         mark_structure_changed();
         return factor->id();
@@ -123,7 +123,7 @@ namespace factorama
         linearizer_.clear();
     }
 
-    Variable *FactorGraph::get_variable(int id) const
+    std::shared_ptr<Variable> FactorGraph::get_variable(int id) const
     {
         auto it = variables_map_.find(id);
         return (it != variables_map_.end()) ? it->second : nullptr;
@@ -143,7 +143,7 @@ namespace factorama
     {
         std::vector<std::shared_ptr<Factor>> result;
         for (const auto& factor : factors_) {
-            for (const Variable *var : factor->variables()) {
+            for (const auto& var : factor->variables()) {
                 if (var != nullptr && var->id() == variable_id) {
                     result.push_back(factor);
                     break;

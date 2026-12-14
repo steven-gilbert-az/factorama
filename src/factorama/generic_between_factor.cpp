@@ -4,7 +4,7 @@
 namespace factorama
 {
 
-    GenericBetweenFactor::GenericBetweenFactor(int id, Variable *var_a, Variable *var_b, Variable *measured_diff,
+    GenericBetweenFactor::GenericBetweenFactor(int id, std::shared_ptr<Variable> var_a, std::shared_ptr<Variable> var_b, std::shared_ptr<Variable> measured_diff,
                                                double sigma)
         : var_a_(var_a)
         , var_b_(var_b)
@@ -60,7 +60,7 @@ namespace factorama
         }
     }
 
-    std::vector<Variable *> GenericBetweenFactor::variables()
+    std::vector<std::shared_ptr<Variable>> GenericBetweenFactor::variables()
     {
         return {var_a_, var_b_, measured_diff_};
     }

@@ -24,12 +24,12 @@ namespace factorama
     class Pose2DPriorFactor final : public Factor
     {
     public:
-        Pose2DPriorFactor(int id, Pose2DVariable *pose_var, const Eigen::Vector3d& pose_prior, double position_sigma,
+        Pose2DPriorFactor(int id, std::shared_ptr<Pose2DVariable> pose_var, const Eigen::Vector3d& pose_prior, double position_sigma,
                           double angle_sigma);
 
         int residual_size() const override { return size_; }
 
-        std::vector<Variable *> variables() override { return {pose_var_}; }
+        std::vector<std::shared_ptr<Variable>> variables() override { return {pose_var_}; }
 
         FactorType::FactorTypeEnum type() const override { return FactorType::pose_2d_prior; }
 
@@ -40,7 +40,7 @@ namespace factorama
         void compute_raw_jacobians(std::vector<Eigen::MatrixXd>& jacobians) const override;
 
     private:
-        Pose2DVariable *pose_var_;
+        std::shared_ptr<Pose2DVariable> pose_var_;
         Eigen::Vector3d pose_prior_;
         int size_ = 3;
     };

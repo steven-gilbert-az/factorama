@@ -28,7 +28,7 @@ namespace factorama
             return Eigen::Vector3d::Zero();
         }
 
-        void connect_linear_kinematics(FactorGraph& graph, Variable *pos_1, Variable *pos_2,
+        void connect_linear_kinematics(FactorGraph& graph, std::shared_ptr<Variable> pos_1, std::shared_ptr<Variable> pos_2,
                                        const std::shared_ptr<GenericVariable>& vel_1,
                                        const std::shared_ptr<GenericVariable>& vel_2,
                                        const std::optional<Eigen::Vector3d>& accel_1,
@@ -89,12 +89,12 @@ namespace factorama
             }
 
             created.push_back(
-                graph.emplace_factor<TrapezoidalIntegrationFactor>(pos_1, pos_2, vel_1.get(), vel_2.get(), dt, sigma_p, 0));
+                graph.emplace_factor<TrapezoidalIntegrationFactor>(pos_1, pos_2, vel_1, vel_2, dt, sigma_p, 0));
 
             const Eigen::Vector3d a_avg = average_optional_vec(accel_1, accel_2);
             const Eigen::VectorXd delta_v = a_avg * dt;
             created.push_back(
-                graph.emplace_factor<LinearDifferenceFactor>(vel_1.get(), vel_2.get(), delta_v, sigma_v, 0));
+                graph.emplace_factor<LinearDifferenceFactor>(vel_1, vel_2, delta_v, sigma_v, 0));
         }
     } // namespace
 
@@ -260,7 +260,7 @@ namespace factorama
     {
         std::vector<std::shared_ptr<Factor>> created;
         const double dt = s2.time - s1.time;
-        connect_linear_kinematics(graph, s1.pos.get(), s2.pos.get(), s1.vel, s2.vel,
+        connect_linear_kinematics(graph, s1.pos, s2.pos, s1.vel, s2.vel,
                                   s1.accel, s2.accel, dt, sigmas, created);
         return created;
     }
@@ -278,7 +278,7 @@ namespace factorama
         }
 
         std::vector<std::shared_ptr<Factor>> created;
-        connect_linear_kinematics(graph, s1.pose.get(), s2.pose.get(), s1.vel, s2.vel,
+        connect_linear_kinematics(graph, s1.pose, s2.pose, s1.vel, s2.vel,
                                   s1.accel, s2.accel, dt, sigmas, created);
 
         if (sigmas.sigma_rot > 0.0) {
@@ -291,7 +291,7 @@ namespace factorama
                 dcm_21_expected = ExpMapSO3(-omega_avg * dt);
             }
             created.push_back(graph.emplace_factor<OrientationBetweenFactor>(
-                s1.pose.get(), s2.pose.get(), dcm_21_expected, sigma_rot_step));
+                s1.pose, s2.pose, dcm_21_expected, sigma_rot_step));
         }
 
         return created;

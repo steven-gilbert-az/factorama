@@ -79,7 +79,7 @@ TEST_CASE("Variable clone() method behaves correctly", "[variable][clone]")
         auto cloned = std::dynamic_pointer_cast<PoseVariable>(cloned_base);
 
         REQUIRE(cloned != nullptr);
-        REQUIRE(cloned.get() != original.get()); // Different objects
+        REQUIRE(cloned != original); // Different objects
 
         // Verify all properties are copied correctly
         REQUIRE(cloned->id() == original->id());
@@ -117,7 +117,7 @@ TEST_CASE("Variable clone() method behaves correctly", "[variable][clone]")
         auto cloned = std::dynamic_pointer_cast<PositionVariable>(cloned_base);
 
         REQUIRE(cloned != nullptr);
-        REQUIRE(cloned.get() != original.get()); // Different objects
+        REQUIRE(cloned != original); // Different objects
 
         // Verify all properties are copied correctly
         REQUIRE(cloned->id() == original->id());
@@ -155,7 +155,7 @@ TEST_CASE("Variable clone() method behaves correctly", "[variable][clone]")
         auto cloned = std::dynamic_pointer_cast<InverseRangeVariable>(cloned_base);
 
         REQUIRE(cloned != nullptr);
-        REQUIRE(cloned.get() != original.get()); // Different objects
+        REQUIRE(cloned != original); // Different objects
 
         // Verify all properties are copied correctly
         REQUIRE(cloned->id() == original->id());
@@ -195,7 +195,7 @@ TEST_CASE("Variable clone() method behaves correctly", "[variable][clone]")
         auto cloned = std::dynamic_pointer_cast<RotationVariable>(cloned_base);
 
         REQUIRE(cloned != nullptr);
-        REQUIRE(cloned.get() != original.get()); // Different objects
+        REQUIRE(cloned != original); // Different objects
 
         // Verify all properties are copied correctly
         REQUIRE(cloned->id() == original->id());
@@ -254,7 +254,7 @@ TEST_CASE("Variable clone() method behaves correctly", "[variable][clone]")
             REQUIRE(cloned->size() == original->size());
             REQUIRE(is_approx_equal(cloned->value(), original->value()));
             REQUIRE(cloned->name() == original->name());
-            REQUIRE(cloned.get() != original.get()); // Different objects
+            REQUIRE(cloned != original); // Different objects
         }
     }
 }
@@ -326,7 +326,7 @@ TEST_CASE("PlaneVariable clone", "[plane][variable][clone]")
     auto cloned = std::dynamic_pointer_cast<PlaneVariable>(original->clone());
 
     REQUIRE(cloned != nullptr);
-    REQUIRE(cloned.get() != original.get());
+    REQUIRE(cloned != original);
     REQUIRE(cloned->id() == original->id());
     REQUIRE(is_approx_equal(cloned->value(), original->value()));
     REQUIRE(cloned->is_constant() == original->is_constant());
@@ -434,7 +434,7 @@ TEST_CASE("Pose2DVariable clone", "[pose_2d][variable][clone]")
     auto cloned = std::dynamic_pointer_cast<Pose2DVariable>(cloned_base);
 
     REQUIRE(cloned != nullptr);
-    REQUIRE(cloned.get() != original.get());
+    REQUIRE(cloned != original);
 
     // Verify all properties are copied correctly
     REQUIRE(cloned->id() == original->id());

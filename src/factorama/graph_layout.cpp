@@ -43,7 +43,11 @@ namespace factorama
             placement.factor = factor.get();
             placement.residual_index = row_offset;
             placement.residual_dim = factor->residual_size();
-            placement.variables = factor->variables();
+            const auto factor_vars = factor->variables();
+            placement.variables.reserve(factor_vars.size());
+            for (const auto &v : factor_vars) {
+                placement.variables.push_back(v.get());
+            }
 
             std::vector<int> used_variable_ids;
             for (Variable *variable : placement.variables) {

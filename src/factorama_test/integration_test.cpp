@@ -358,7 +358,7 @@ TEST_CASE("Consolidated Integration Tests")
                  // Add plane factors connecting each point to the plane
                  double sigma = 0.1;
                  for (auto& point : points) {
-                     auto factor = std::make_shared<PlaneFactor>(factor_id++, point.get(), plane.get(), sigma);
+                     auto factor = std::make_shared<PlaneFactor>(factor_id++, point, plane, sigma);
                      graph.add_factor(factor);
                  }
 
@@ -402,7 +402,7 @@ TEST_CASE("Consolidated Integration Tests")
                  // Add plane factors connecting each point to the plane
                  double point_sigma = 0.2;
                  for (auto& point : points) {
-                     auto factor = std::make_shared<PlaneFactor>(factor_id++, point.get(), plane.get(), point_sigma);
+                     auto factor = std::make_shared<PlaneFactor>(factor_id++, point, plane, point_sigma);
                      graph.add_factor(factor);
                  }
 
@@ -411,7 +411,7 @@ TEST_CASE("Consolidated Integration Tests")
                  double prior_distance = -5.0;
                  double normal_sigma = 0.5;   // Relatively weak prior on orientation
                  double distance_sigma = 1.0; // Weak prior on distance
-                 auto prior_factor = std::make_shared<PlanePriorFactor>(factor_id++, plane.get(), prior_normal,
+                 auto prior_factor = std::make_shared<PlanePriorFactor>(factor_id++, plane, prior_normal,
                                                                         prior_distance, normal_sigma, distance_sigma);
                  graph.add_factor(prior_factor);
 
@@ -466,7 +466,7 @@ TEST_CASE("Consolidated Integration Tests")
                  Eigen::Vector3d dist_scaling_p0(0.0, 0.0, 5.0); // scaling origin on the plane
 
                  for (auto& point : points) {
-                     auto factor = std::make_shared<PlaneFactor>(factor_id++, point.get(), plane.get(), sigma,
+                     auto factor = std::make_shared<PlaneFactor>(factor_id++, point, plane, sigma,
                                                                  do_distance_scaling, dist_scaling_r0, dist_scaling_p0);
                      graph.add_factor(factor);
                  }
@@ -536,7 +536,7 @@ TEST_CASE("Consolidated Integration Tests")
                                  double pose_angle_sigma = 0.2;
                                  for (size_t i = 0; i < poses.size(); ++i) {
                                      auto pose_prior =
-                                         std::make_shared<Pose2DPriorFactor>(factor_id++, poses[i].get(), gt_poses[i],
+                                         std::make_shared<Pose2DPriorFactor>(factor_id++, poses[i], gt_poses[i],
                                                                              pose_position_sigma, pose_angle_sigma);
                                      graph.add_factor(pose_prior);
                                  }
@@ -545,7 +545,7 @@ TEST_CASE("Consolidated Integration Tests")
                                  double landmark_sigma = 1.0;
                                  for (size_t i = 0; i < landmarks.size(); ++i) {
                                      auto landmark_prior = std::make_shared<GenericPriorFactor>(
-                                         factor_id++, landmarks[i].get(), gt_landmarks[i], landmark_sigma);
+                                         factor_id++, landmarks[i], gt_landmarks[i], landmark_sigma);
                                      graph.add_factor(landmark_prior);
                                  }
 
@@ -584,7 +584,7 @@ TEST_CASE("Consolidated Integration Tests")
 
                                      // Create bearing observation factor
                                      auto bearing_factor = std::make_shared<BearingObservationFactor2D>(
-                                         factor_id++, poses[pose_idx].get(), landmarks[landmark_idx].get(),
+                                         factor_id++, poses[pose_idx], landmarks[landmark_idx],
                                          bearing_angle, bearing_sigma);
                                      graph.add_factor(bearing_factor);
                                  }
@@ -603,7 +603,7 @@ TEST_CASE("Consolidated Integration Tests")
                                      graph.add_variable(measured_between);
 
                                      auto between_factor = std::make_shared<Pose2DBetweenFactor>(
-                                         factor_id++, poses[i].get(), poses[i + 1].get(), measured_between.get(),
+                                         factor_id++, poses[i], poses[i + 1], measured_between,
                                          between_position_sigma, between_angle_sigma);
                                      graph.add_factor(between_factor);
                                  }
@@ -673,7 +673,7 @@ TEST_CASE("Consolidated Integration Tests")
                  double pose_position_sigma = 0.5;
                  double pose_angle_sigma = 0.2;
                  for (size_t i = 0; i < poses.size(); ++i) {
-                     auto pose_prior = std::make_shared<Pose2DPriorFactor>(factor_id++, poses[i].get(), gt_poses[i],
+                     auto pose_prior = std::make_shared<Pose2DPriorFactor>(factor_id++, poses[i], gt_poses[i],
                                                                            pose_position_sigma, pose_angle_sigma);
                      graph.add_factor(pose_prior);
                  }
@@ -681,7 +681,7 @@ TEST_CASE("Consolidated Integration Tests")
                  // Add landmark priors (weaker priors)
                  double landmark_sigma = 1.0;
                  for (size_t i = 0; i < landmarks.size(); ++i) {
-                     auto landmark_prior = std::make_shared<GenericPriorFactor>(factor_id++, landmarks[i].get(),
+                     auto landmark_prior = std::make_shared<GenericPriorFactor>(factor_id++, landmarks[i],
                                                                                 gt_landmarks[i], landmark_sigma);
                      graph.add_factor(landmark_prior);
                  }
@@ -722,8 +722,8 @@ TEST_CASE("Consolidated Integration Tests")
                      double bearing_angle = std::atan2(delta_local(1), delta_local(0));
 
                      // Create range-bearing observation factor
-                     auto rb_factor = std::make_shared<RangeBearingFactor2D>(factor_id++, poses[pose_idx].get(),
-                                                                             landmarks[landmark_idx].get(), range,
+                     auto rb_factor = std::make_shared<RangeBearingFactor2D>(factor_id++, poses[pose_idx],
+                                                                             landmarks[landmark_idx], range,
                                                                              bearing_angle, range_sigma, bearing_sigma);
                      graph.add_factor(rb_factor);
                  }
@@ -742,7 +742,7 @@ TEST_CASE("Consolidated Integration Tests")
                      graph.add_variable(measured_between);
 
                      auto between_factor = std::make_shared<Pose2DBetweenFactor>(
-                         factor_id++, poses[i].get(), poses[i + 1].get(), measured_between.get(),
+                         factor_id++, poses[i], poses[i + 1], measured_between,
                          between_position_sigma, between_angle_sigma);
                      graph.add_factor(between_factor);
                  }
@@ -845,8 +845,8 @@ TEST_CASE("Consolidated Integration Tests")
                                  double sigma = 0.1; // Match the noise level we added
                                  for (size_t i = 0; i < landmarks_A.size(); ++i) {
                                      auto transform_factor = std::make_shared<CoordinateTransformFactor>(
-                                         factor_id++, transform_AB.get(),
-                                         landmarks_A[i].get(), landmarks_B[i].get(), sigma);
+                                         factor_id++, transform_AB,
+                                         landmarks_A[i], landmarks_B[i], sigma);
                                      graph.add_factor(transform_factor);
                                  }
 
@@ -996,8 +996,8 @@ TEST_CASE("CoordinateTransformFactor: Integration test with ground truth compari
     double sigma = 0.05; // Slightly larger than noise to account for uncertainty
     for (size_t i = 0; i < landmarks_A.size(); ++i) {
         auto transform_factor =
-            std::make_shared<CoordinateTransformFactor>(factor_id++, transform_AB.get(),
-                                                        landmarks_A[i].get(), landmarks_B[i].get(), sigma);
+            std::make_shared<CoordinateTransformFactor>(factor_id++, transform_AB,
+                                                        landmarks_A[i], landmarks_B[i], sigma);
         graph.add_factor(transform_factor);
     }
 
@@ -1084,7 +1084,7 @@ TEST_CASE("Kinematics: irregular-dt trajectory smoothing", "[kinematics][integra
             // Deliberately poor initial guesses
             auto s = PositionKinematicState::create(*graph, t_k, p_meas + Eigen::Vector3d(1.0, -1.0, 0.5),
                                                     Eigen::Vector3d::Zero(), g);
-            graph->emplace_factor<GenericPriorFactor>(s.pos.get(), p_meas, 0.05);
+            graph->emplace_factor<GenericPriorFactor>(s.pos, p_meas, 0.05);
             states.push_back(s);
         }
 
@@ -1133,8 +1133,8 @@ TEST_CASE("Kinematics: irregular-dt trajectory smoothing", "[kinematics][integra
                                                 Eigen::Vector3d::Zero(), accel, omega_C);
             // Anchor only endpoints + middle frame
             if (k == 0 || k == N / 2 || k == N - 1) {
-                graph->emplace_factor<PosePositionPriorFactor>(s.pose.get(), p_gt, 0.01);
-                graph->emplace_factor<PoseOrientationPriorFactor>(s.pose.get(), R_gt, 0.005);
+                graph->emplace_factor<PosePositionPriorFactor>(s.pose, p_gt, 0.01);
+                graph->emplace_factor<PoseOrientationPriorFactor>(s.pose, R_gt, 0.005);
             }
             states.push_back(s);
         }
@@ -1204,7 +1204,7 @@ TEST_CASE("Kinematics: Bearings-Only Target Tracking (BOTT) with maneuvering own
         auto target_s = PositionKinematicState::create(*graph, t_k, bad_init_pos, Eigen::Vector3d::Zero());
         target_states.push_back(target_s);
 
-        graph->emplace_factor<BearingObservationFactor>(own_pose.get(), target_s.pos.get(), bearing_C, 0.002);
+        graph->emplace_factor<BearingObservationFactor>(own_pose, target_s.pos, bearing_C, 0.002);
     }
 
     // Tight constant-velocity model on the target

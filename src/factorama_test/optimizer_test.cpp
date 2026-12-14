@@ -145,15 +145,15 @@ TEST_CASE("SparseOptimizer reuses pattern analysis and re-solves after edits", "
     auto new_landmark = std::make_shared<PositionVariable>(100, Eigen::Vector3d(15.0, 1.0, 1.0));
     graph->add_variable(new_landmark);
     graph->add_factor(
-        std::make_shared<GenericPriorFactor>(200, new_landmark.get(), new_landmark_truth, 0.04));
+        std::make_shared<GenericPriorFactor>(200, new_landmark, new_landmark_truth, 0.04));
 
     int bearing_id = 300;
     for (int pose_id : {0, 2, 4, 6, 8}) {
-        auto pose = dynamic_cast<PoseVariable*>(graph->get_variable(pose_id));
+        auto pose = std::dynamic_pointer_cast<PoseVariable>(graph->get_variable(pose_id));
         REQUIRE(pose != nullptr);
 
         const Eigen::Vector3d p_C = pose->dcm_CW() * (new_landmark_truth - pose->pos_W());
-        graph->add_factor(std::make_shared<BearingObservationFactor>(bearing_id++, pose, new_landmark.get(),
+        graph->add_factor(std::make_shared<BearingObservationFactor>(bearing_id++, pose, new_landmark,
                                                                      p_C.normalized(), 0.004));
     }
 
@@ -178,11 +178,11 @@ TEST_CASE("Huber kernel limits the influence of an outlier", "[optimizer][kernel
 
         for (int i = 0; i < 3; ++i) {
             graph->add_factor(
-                std::make_shared<GenericPriorFactor>(10 + i, landmark.get(), Eigen::Vector3d::Zero(), 1.0));
+                std::make_shared<GenericPriorFactor>(10 + i, landmark, Eigen::Vector3d::Zero(), 1.0));
         }
 
         outlier_factor =
-            std::make_shared<GenericPriorFactor>(20, landmark.get(), Eigen::Vector3d(100.0, 0.0, 0.0), 1.0);
+            std::make_shared<GenericPriorFactor>(20, landmark, Eigen::Vector3d(100.0, 0.0, 0.0), 1.0);
         graph->add_factor(outlier_factor);
         graph->finalize_structure();
         return graph;
@@ -252,7 +252,7 @@ TEST_CASE("SparseOptimizer set_logger and ostream print helpers redirect output"
 {
     auto graph = std::make_shared<FactorGraph>();
     auto var = graph->emplace_variable<PositionVariable>(Eigen::Vector3d(1.0, -2.0, 0.5));
-    graph->emplace_factor<GenericPriorFactor>(var.get(), Eigen::Vector3d::Zero(), 1.0);
+    graph->emplace_factor<GenericPriorFactor>(var, Eigen::Vector3d::Zero(), 1.0);
     graph->finalize_structure();
 
     std::ostringstream dft_out;
@@ -299,8 +299,8 @@ TEST_CASE("SparseOptimizer selected-inverse and cross-variable covariance match 
     auto lm2 = graph->emplace_variable<PositionVariable>(Eigen::Vector3d(5.0, 1.8, 5.5));
 
     // Anchor p0 with separate position + orientation priors (tests uncoupled-component fallback on p0 if needed)
-    graph->emplace_factor<PosePositionPriorFactor>(p0.get(), p0->pos_W(), 0.1);
-    graph->emplace_factor<PoseOrientationPriorFactor>(p0.get(), p0->dcm_CW(), 0.05);
+    graph->emplace_factor<PosePositionPriorFactor>(p0, p0->pos_W(), 0.1);
+    graph->emplace_factor<PoseOrientationPriorFactor>(p0, p0->dcm_CW(), 0.05);
 
     auto d01 = graph->emplace_variable<GenericVariable>(p1->pos_W() - p0->pos_W());
     auto d12 = graph->emplace_variable<GenericVariable>(p2->pos_W() - p1->pos_W());
@@ -308,22 +308,22 @@ TEST_CASE("SparseOptimizer selected-inverse and cross-variable covariance match 
     d01->set_constant(true);
     d12->set_constant(true);
     d23->set_constant(true);
-    graph->emplace_factor<PosePositionBetweenFactor>(p0.get(), p1.get(), d01.get(), 0.2, true);
-    graph->emplace_factor<PosePositionBetweenFactor>(p1.get(), p2.get(), d12.get(), 0.2, true);
-    graph->emplace_factor<PosePositionBetweenFactor>(p2.get(), p3.get(), d23.get(), 0.2, true);
+    graph->emplace_factor<PosePositionBetweenFactor>(p0, p1, d01, 0.2, true);
+    graph->emplace_factor<PosePositionBetweenFactor>(p1, p2, d12, 0.2, true);
+    graph->emplace_factor<PosePositionBetweenFactor>(p2, p3, d23, 0.2, true);
 
-    graph->emplace_factor<OrientationBetweenFactor>(p0.get(), p1.get(), p1->dcm_CW() * p0->dcm_CW().transpose(), 0.1);
-    graph->emplace_factor<OrientationBetweenFactor>(p1.get(), p2.get(), p2->dcm_CW() * p1->dcm_CW().transpose(), 0.1);
-    graph->emplace_factor<OrientationBetweenFactor>(p2.get(), p3.get(), p3->dcm_CW() * p2->dcm_CW().transpose(), 0.1);
+    graph->emplace_factor<OrientationBetweenFactor>(p0, p1, p1->dcm_CW() * p0->dcm_CW().transpose(), 0.1);
+    graph->emplace_factor<OrientationBetweenFactor>(p1, p2, p2->dcm_CW() * p1->dcm_CW().transpose(), 0.1);
+    graph->emplace_factor<OrientationBetweenFactor>(p2, p3, p3->dcm_CW() * p2->dcm_CW().transpose(), 0.1);
 
     auto add_obs = [&](const std::shared_ptr<PoseVariable>& pose, const std::shared_ptr<PositionVariable>& lm) {
         Eigen::Vector3d b = (pose->dcm_CW() * (lm->pos_W() - pose->pos_W())).normalized();
-        graph->emplace_factor<BearingObservationFactor>(pose.get(), lm.get(), b, 0.02);
+        graph->emplace_factor<BearingObservationFactor>(pose, lm, b, 0.02);
     };
     add_obs(p0, lm0); add_obs(p1, lm0); add_obs(p2, lm0);
     add_obs(p1, lm1); add_obs(p2, lm1); add_obs(p3, lm1);
     add_obs(p2, lm2); add_obs(p3, lm2);
-    graph->emplace_factor<GenericPriorFactor>(lm2.get(), lm2->pos_W(), 0.5);
+    graph->emplace_factor<GenericPriorFactor>(lm2, lm2->pos_W(), 0.5);
 
     graph->finalize_structure();
     OptimizerSettings settings;
@@ -342,8 +342,8 @@ TEST_CASE("SparseOptimizer selected-inverse and cross-variable covariance match 
 
     opt.prepare_to_estimate_covariances();
 
-    std::vector<Variable *> vars = {p0.get(), p1.get(), p2.get(), p3.get(), lm0.get(), lm1.get(), lm2.get()};
-    for (Variable *va : vars) {
+    std::vector<std::shared_ptr<Variable>> vars = {p0, p1, p2, p3, lm0, lm1, lm2};
+    for (const auto& va : vars) {
         bool pa_ok = false;
         const auto pa = graph->variable_placement(va->id(), pa_ok);
         REQUIRE(pa_ok);
@@ -354,7 +354,7 @@ TEST_CASE("SparseOptimizer selected-inverse and cross-variable covariance match 
         const Eigen::MatrixXd expected_aa = Sigma_dense.block(pa.index, pa.index, pa.dim, pa.dim);
         REQUIRE((cov_aa - expected_aa).norm() < 1e-8);
 
-        for (Variable *vb : vars) {
+        for (const auto& vb : vars) {
             bool pb_ok = false;
             const auto pb = graph->variable_placement(vb->id(), pb_ok);
             REQUIRE(pb_ok);

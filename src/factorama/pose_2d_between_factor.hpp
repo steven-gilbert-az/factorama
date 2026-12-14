@@ -30,12 +30,12 @@ namespace factorama
     class Pose2DBetweenFactor final : public Factor
     {
     public:
-        Pose2DBetweenFactor(int id, Pose2DVariable *pose_a, Pose2DVariable *pose_b, Variable *measured_between_variable,
+        Pose2DBetweenFactor(int id, std::shared_ptr<Pose2DVariable> pose_a, std::shared_ptr<Pose2DVariable> pose_b, std::shared_ptr<Variable> measured_between_variable,
                             double position_sigma, double angle_sigma, bool local_frame = false);
 
         int residual_size() const override { return size_; }
 
-        std::vector<Variable *> variables() override { return {pose_a_, pose_b_, measured_between_variable_}; }
+        std::vector<std::shared_ptr<Variable>> variables() override { return {pose_a_, pose_b_, measured_between_variable_}; }
 
         FactorType::FactorTypeEnum type() const override { return FactorType::pose_2d_between; }
 
@@ -50,9 +50,9 @@ namespace factorama
         void compute_raw_jacobians(std::vector<Eigen::MatrixXd>& jacobians) const override;
 
     private:
-        Pose2DVariable *pose_a_;
-        Pose2DVariable *pose_b_;
-        Variable *measured_between_variable_;
+        std::shared_ptr<Pose2DVariable> pose_a_;
+        std::shared_ptr<Pose2DVariable> pose_b_;
+        std::shared_ptr<Variable> measured_between_variable_;
         bool local_frame_;
         int size_ = 3;
     };

@@ -22,7 +22,7 @@ namespace factorama
     class PosePositionBetweenFactor final : public Factor
     {
     public:
-        PosePositionBetweenFactor(int id, PoseVariable *pose_a, PoseVariable *pose_b, Variable *measured_diff,
+        PosePositionBetweenFactor(int id, std::shared_ptr<PoseVariable> pose_a, std::shared_ptr<PoseVariable> pose_b, std::shared_ptr<Variable> measured_diff,
                                   double sigma = 1.0, bool local_frame = false)
             : pose_a_(pose_a)
             , pose_b_(pose_b)
@@ -40,7 +40,7 @@ namespace factorama
 
         int residual_size() const override { return size_; }
 
-        std::vector<Variable *> variables() override { return {pose_a_, pose_b_, measured_diff_}; }
+        std::vector<std::shared_ptr<Variable>> variables() override { return {pose_a_, pose_b_, measured_diff_}; }
 
         std::string name() const override
         {
@@ -125,9 +125,9 @@ namespace factorama
         }
 
     private:
-        PoseVariable *pose_a_;
-        PoseVariable *pose_b_;
-        Variable *measured_diff_;
+        std::shared_ptr<PoseVariable> pose_a_;
+        std::shared_ptr<PoseVariable> pose_b_;
+        std::shared_ptr<Variable> measured_diff_;
         bool local_frame_;
         int size_;
     };
@@ -147,8 +147,8 @@ namespace factorama
     class PoseOrientationBetweenFactor final : public Factor
     {
     public:
-        PoseOrientationBetweenFactor(int id, PoseVariable *pose1, PoseVariable *pose2,
-                                     RotationVariable *calibration_rotation_12, double angle_sigma = 1.0)
+        PoseOrientationBetweenFactor(int id, std::shared_ptr<PoseVariable> pose1, std::shared_ptr<PoseVariable> pose2,
+                                     std::shared_ptr<RotationVariable> calibration_rotation_12, double angle_sigma = 1.0)
             : pose1_(pose1)
             , pose2_(pose2)
             , calibration_rotation_12_(calibration_rotation_12)
@@ -163,7 +163,7 @@ namespace factorama
 
         int residual_size() const override { return size_; }
 
-        std::vector<Variable *> variables() override { return {pose1_, pose2_, calibration_rotation_12_}; }
+        std::vector<std::shared_ptr<Variable>> variables() override { return {pose1_, pose2_, calibration_rotation_12_}; }
 
         FactorType::FactorTypeEnum type() const override { return FactorType::pose_orientation_between; }
 
@@ -180,9 +180,9 @@ namespace factorama
         void compute_raw_jacobians(std::vector<Eigen::MatrixXd>& jacobians) const override;
 
     private:
-        PoseVariable *pose1_;
-        PoseVariable *pose2_;
-        RotationVariable *calibration_rotation_12_;
+        std::shared_ptr<PoseVariable> pose1_;
+        std::shared_ptr<PoseVariable> pose2_;
+        std::shared_ptr<RotationVariable> calibration_rotation_12_;
         int size_;
     };
 
@@ -199,12 +199,12 @@ namespace factorama
     class PoseBetweenFactor final : public Factor
     {
     public:
-        PoseBetweenFactor(int id, PoseVariable *pose_a, PoseVariable *pose_b, PoseVariable *measured_between,
+        PoseBetweenFactor(int id, std::shared_ptr<PoseVariable> pose_a, std::shared_ptr<PoseVariable> pose_b, std::shared_ptr<PoseVariable> measured_between,
                           double position_sigma = 1.0, double angle_sigma = 1.0, bool local_frame = false);
 
         int residual_size() const override { return size_; }
 
-        std::vector<Variable *> variables() override { return {pose_a_, pose_b_, measured_between_}; }
+        std::vector<std::shared_ptr<Variable>> variables() override { return {pose_a_, pose_b_, measured_between_}; }
 
         std::string name() const override
         {
@@ -219,9 +219,9 @@ namespace factorama
         void compute_raw_jacobians(std::vector<Eigen::MatrixXd>& jacobians) const override;
 
     private:
-        PoseVariable *pose_a_;
-        PoseVariable *pose_b_;
-        PoseVariable *measured_between_;
+        std::shared_ptr<PoseVariable> pose_a_;
+        std::shared_ptr<PoseVariable> pose_b_;
+        std::shared_ptr<PoseVariable> measured_between_;
         bool local_frame_;
         int size_ = 6;
     };

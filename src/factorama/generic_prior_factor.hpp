@@ -20,7 +20,7 @@ namespace factorama
     class GenericPriorFactor final : public Factor
     {
     public:
-        GenericPriorFactor(int id, Variable *variable, const Eigen::VectorXd& prior_value, double sigma = 1.0)
+        GenericPriorFactor(int id, std::shared_ptr<Variable> variable, const Eigen::VectorXd& prior_value, double sigma = 1.0)
             : variable_(variable)
             , prior_(prior_value)
             , size_(static_cast<int>(prior_value.size()))
@@ -33,7 +33,7 @@ namespace factorama
 
         int residual_size() const override { return size_; }
 
-        std::vector<Variable *> variables() override { return {variable_}; }
+        std::vector<std::shared_ptr<Variable>> variables() override { return {variable_}; }
 
         std::string name() const override { return "GenericPriorFactor(" + variable_->name() + ")"; }
 
@@ -60,7 +60,7 @@ namespace factorama
         }
 
     private:
-        Variable *variable_;
+        std::shared_ptr<Variable> variable_;
         Eigen::VectorXd prior_;
         int size_;
     };

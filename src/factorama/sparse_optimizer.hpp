@@ -135,7 +135,7 @@ namespace factorama
          * @param valid_out Set to true if computation succeeded
          * @return Covariance matrix (empty if invalid)
          */
-        Eigen::MatrixXd estimate_covariance(const Variable *variable, bool& valid_out);
+        Eigen::MatrixXd estimate_covariance(const std::shared_ptr<Variable>& variable, bool& valid_out);
 
         /**
          * @brief Estimate cross-covariance block Cov(var_a, var_b) between two variables
@@ -144,7 +144,7 @@ namespace factorama
          * @param valid_out Set to true if computation succeeded
          * @return Cross-covariance matrix of shape (dim_a x dim_b), or empty if invalid
          */
-        Eigen::MatrixXd estimate_covariance(const Variable *var_a, const Variable *var_b, bool& valid_out);
+        Eigen::MatrixXd estimate_covariance(const std::shared_ptr<Variable>& var_a, const std::shared_ptr<Variable>& var_b, bool& valid_out);
 
         /**
          * @brief Print covariance matrices for all variables in the graph

@@ -35,7 +35,7 @@ namespace factorama
         }
     } // namespace
 
-    OrientationBetweenFactor::OrientationBetweenFactor(int id, Variable *var_1, Variable *var_2,
+    OrientationBetweenFactor::OrientationBetweenFactor(int id, std::shared_ptr<Variable> var_1, std::shared_ptr<Variable> var_2,
                                                        const Eigen::Matrix3d& dcm_21_expected,
                                                        double angle_sigma)
         : var_1_(var_1)
@@ -51,8 +51,8 @@ namespace factorama
         if (var_1_ == var_2_) {
             throw std::invalid_argument("OrientationBetweenFactor: var_1 and var_2 must be distinct");
         }
-        rot_col_1_ = extract_rot_col_offset(var_1_);
-        rot_col_2_ = extract_rot_col_offset(var_2_);
+        rot_col_1_ = extract_rot_col_offset(var_1_.get());
+        rot_col_2_ = extract_rot_col_offset(var_2_.get());
         if (!dcm_21_expected.allFinite()) {
             throw std::invalid_argument("OrientationBetweenFactor: dcm_21_expected must be finite");
         }
@@ -61,8 +61,8 @@ namespace factorama
 
     void OrientationBetweenFactor::compute_raw_residual(Eigen::Ref<Eigen::VectorXd> result) const
     {
-        const Eigen::Matrix3d& R1 = extract_dcm(var_1_);
-        const Eigen::Matrix3d& R2 = extract_dcm(var_2_);
+        const Eigen::Matrix3d& R1 = extract_dcm(var_1_.get());
+        const Eigen::Matrix3d& R2 = extract_dcm(var_2_.get());
         const Eigen::Matrix3d error = dcm_21_expected_T_ * R2 * R1.transpose();
         result = LogMapSO3(error);
     }
@@ -71,8 +71,8 @@ namespace factorama
     {
         ensure_jacobian_count(jacobians, 2);
 
-        const Eigen::Matrix3d& R1 = extract_dcm(var_1_);
-        const Eigen::Matrix3d& R2 = extract_dcm(var_2_);
+        const Eigen::Matrix3d& R1 = extract_dcm(var_1_.get());
+        const Eigen::Matrix3d& R2 = extract_dcm(var_2_.get());
         const Eigen::Matrix3d error = dcm_21_expected_T_ * R2 * R1.transpose();
         const Eigen::Vector3d residual_vec = LogMapSO3(error);
 
@@ -100,7 +100,7 @@ namespace factorama
         }
     }
 
-    std::vector<Variable *> OrientationBetweenFactor::variables()
+    std::vector<std::shared_ptr<Variable>> OrientationBetweenFactor::variables()
     {
         return {var_1_, var_2_};
     }

@@ -316,7 +316,7 @@ namespace factorama
          * @brief Get pointers to all variables this factor depends on
          * @return Vector of variable pointers in jacobian order
          */
-        virtual std::vector<Variable *> variables() = 0;
+        virtual std::vector<std::shared_ptr<Variable>> variables() = 0;
 
         virtual int id() const { return id_; };
 

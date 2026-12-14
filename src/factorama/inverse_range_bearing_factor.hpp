@@ -37,7 +37,7 @@ namespace factorama
          * @param bearing_C_observed Unit bearing vector in camera frame
          * @param angle_sigma Standard deviation of angular measurement (radians)
          */
-        InverseRangeBearingFactor(int id, PoseVariable *pose_var, InverseRangeVariable *inverse_range_variable,
+        InverseRangeBearingFactor(int id, std::shared_ptr<PoseVariable> pose_var, std::shared_ptr<InverseRangeVariable> inverse_range_variable,
                                   const Eigen::Vector3d& bearing_C_observed, double angle_sigma = 1.0)
             : pose_var_(pose_var)
             , inverse_range_var_(inverse_range_variable)
@@ -50,7 +50,7 @@ namespace factorama
             set_sigma(angle_sigma);
         }
 
-        std::vector<Variable *> variables() override { return {pose_var_, inverse_range_var_}; }
+        std::vector<std::shared_ptr<Variable>> variables() override { return {pose_var_, inverse_range_var_}; }
 
         int residual_size() const override { return size_; }
 
@@ -72,8 +72,8 @@ namespace factorama
         void compute_raw_jacobians(std::vector<Eigen::MatrixXd>& jacobians) const override;
 
     private:
-        PoseVariable *pose_var_;
-        InverseRangeVariable *inverse_range_var_;
+        std::shared_ptr<PoseVariable> pose_var_;
+        std::shared_ptr<InverseRangeVariable> inverse_range_var_;
         Eigen::Vector3d bearing_C_obs_; // In camera frame, normalized
         int size_;
     };

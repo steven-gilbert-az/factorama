@@ -4,7 +4,7 @@
 
 namespace factorama
 {
-    Pose2DPriorFactor::Pose2DPriorFactor(int id, Pose2DVariable *pose_var, const Eigen::Vector3d& pose_prior,
+    Pose2DPriorFactor::Pose2DPriorFactor(int id, std::shared_ptr<Pose2DVariable> pose_var, const Eigen::Vector3d& pose_prior,
                                          double position_sigma, double angle_sigma)
         : pose_var_(pose_var)
         , pose_prior_(pose_prior)

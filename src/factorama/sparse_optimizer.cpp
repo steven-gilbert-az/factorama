@@ -729,7 +729,7 @@ namespace factorama
         selected_inverse_.valid = true;
     }
 
-    Eigen::MatrixXd SparseOptimizer::estimate_covariance(const Variable *variable, bool& covariance_valid)
+    Eigen::MatrixXd SparseOptimizer::estimate_covariance(const std::shared_ptr<Variable>& variable, bool& covariance_valid)
     {
         covariance_valid = false;
         if (variable == nullptr) {
@@ -819,7 +819,7 @@ namespace factorama
         return P;
     }
 
-    Eigen::MatrixXd SparseOptimizer::estimate_covariance(const Variable *var_a, const Variable *var_b,
+    Eigen::MatrixXd SparseOptimizer::estimate_covariance(const std::shared_ptr<Variable>& var_a, const std::shared_ptr<Variable>& var_b,
                                                          bool& covariance_valid)
     {
         if (var_a == var_b) {
@@ -899,7 +899,7 @@ namespace factorama
                 continue;
             }
             bool cov_valid;
-            auto cov = estimate_covariance(var.get(), cov_valid);
+            auto cov = estimate_covariance(var, cov_valid);
 
             if (cov_valid) {
                 os << cov << std::endl;

@@ -20,12 +20,12 @@ namespace factorama
     class GenericBetweenFactor final : public Factor
     {
     public:
-        GenericBetweenFactor(int id, Variable *var_a, Variable *var_b, Variable *measured_diff, double sigma = 1.0);
+        GenericBetweenFactor(int id, std::shared_ptr<Variable> var_a, std::shared_ptr<Variable> var_b, std::shared_ptr<Variable> measured_diff, double sigma = 1.0);
 
         int residual_size() const override { return size_; }
         FactorType::FactorTypeEnum type() const override { return FactorType::generic_between; }
 
-        std::vector<Variable *> variables() override;
+        std::vector<std::shared_ptr<Variable>> variables() override;
         std::string name() const override;
 
     protected:
@@ -33,9 +33,9 @@ namespace factorama
         void compute_raw_jacobians(std::vector<Eigen::MatrixXd>& jacobians) const override;
 
     private:
-        Variable *var_a_;
-        Variable *var_b_;
-        Variable *measured_diff_;
+        std::shared_ptr<Variable> var_a_;
+        std::shared_ptr<Variable> var_b_;
+        std::shared_ptr<Variable> measured_diff_;
         int size_;
     };
 

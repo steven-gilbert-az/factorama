@@ -45,10 +45,10 @@ TEST_CASE("BasicResidualSanityTest", "[residual][factor]")
     Eigen::Vector3d expected_bearing_C(0.0, 0.0, 1.0);
 
     // Create factor and graph
-    auto factor = std::make_shared<BearingObservationFactor>(0, pose.get(), landmark.get(), expected_bearing_C, 1.0);
-    auto prior1 = std::make_shared<PoseOrientationPriorFactor>(1, pose.get(), Eigen::Matrix3d::Identity(), 1.0);
-    auto prior2 = std::make_shared<PosePositionPriorFactor>(2, pose.get(), Eigen::Vector3d::Zero(), 1.0);
-    auto prior3 = std::make_shared<GenericPriorFactor>(3, landmark.get(), landmark_pos, 1.0);
+    auto factor = std::make_shared<BearingObservationFactor>(0, pose, landmark, expected_bearing_C, 1.0);
+    auto prior1 = std::make_shared<PoseOrientationPriorFactor>(1, pose, Eigen::Matrix3d::Identity(), 1.0);
+    auto prior2 = std::make_shared<PosePositionPriorFactor>(2, pose, Eigen::Vector3d::Zero(), 1.0);
+    auto prior3 = std::make_shared<GenericPriorFactor>(3, landmark, landmark_pos, 1.0);
 
     FactorGraph graph;
     graph.add_variable(pose);
@@ -100,13 +100,13 @@ TEST_CASE("Sparse Jacobian matches dense Jacobian", "[jacobian][graph]")
     fixed_landmark->set_constant(true);
 
     auto bearing_free = std::make_shared<BearingObservationFactor>(
-        300, pose.get(), landmark.get(), Eigen::Vector3d(0.1, -0.05, 0.99).normalized(), 0.5);
+        300, pose, landmark, Eigen::Vector3d(0.1, -0.05, 0.99).normalized(), 0.5);
     auto bearing_fixed = std::make_shared<BearingObservationFactor>(
-        150, pose.get(), fixed_landmark.get(), Eigen::Vector3d(-0.1, 0.1, 0.99).normalized(), 0.7);
-    auto position_prior = std::make_shared<PosePositionPriorFactor>(200, pose.get(), Eigen::Vector3d::Zero(), 0.8);
+        150, pose, fixed_landmark, Eigen::Vector3d(-0.1, 0.1, 0.99).normalized(), 0.7);
+    auto position_prior = std::make_shared<PosePositionPriorFactor>(200, pose, Eigen::Vector3d::Zero(), 0.8);
     auto orientation_prior =
-        std::make_shared<PoseOrientationPriorFactor>(100, pose.get(), Eigen::Matrix3d::Identity(), 0.6);
-    auto landmark_prior = std::make_shared<GenericPriorFactor>(400, landmark.get(),
+        std::make_shared<PoseOrientationPriorFactor>(100, pose, Eigen::Matrix3d::Identity(), 0.6);
+    auto landmark_prior = std::make_shared<GenericPriorFactor>(400, landmark,
                                                                Eigen::Vector3d(0.5, -0.3, 4.0), 0.9);
 
     FactorGraph graph;
@@ -154,21 +154,21 @@ TEST_CASE("FactorGraph can be edited in place", "[graph][edit]")
     auto landmark_b = std::make_shared<PositionVariable>(12, Eigen::Vector3d(0.0, 0.0, 5.0));
     auto landmark_c = std::make_shared<PositionVariable>(13, Eigen::Vector3d(1.0, 0.0, 5.0));
 
-    auto make_bearing = [&pose](int factor_id, PositionVariable* landmark) {
+    auto make_bearing = [&pose](int factor_id, const std::shared_ptr<PositionVariable>& landmark) {
         const Eigen::Vector3d p_C = pose->dcm_CW() * (landmark->pos_W() - pose->pos_W());
-        return std::make_shared<BearingObservationFactor>(factor_id, pose.get(), landmark, p_C.normalized(), 1.0);
+        return std::make_shared<BearingObservationFactor>(factor_id, pose, landmark, p_C.normalized(), 1.0);
     };
 
-    auto bearing_a = make_bearing(100, landmark_a.get());
-    auto bearing_b = make_bearing(101, landmark_b.get());
-    auto bearing_c = make_bearing(102, landmark_c.get());
-    auto prior_a = std::make_shared<GenericPriorFactor>(200, landmark_a.get(), landmark_a->pos_W(), 1.0);
-    auto prior_b = std::make_shared<GenericPriorFactor>(201, landmark_b.get(), landmark_b->pos_W(), 1.0);
-    auto prior_c = std::make_shared<GenericPriorFactor>(202, landmark_c.get(), landmark_c->pos_W(), 1.0);
+    auto bearing_a = make_bearing(100, landmark_a);
+    auto bearing_b = make_bearing(101, landmark_b);
+    auto bearing_c = make_bearing(102, landmark_c);
+    auto prior_a = std::make_shared<GenericPriorFactor>(200, landmark_a, landmark_a->pos_W(), 1.0);
+    auto prior_b = std::make_shared<GenericPriorFactor>(201, landmark_b, landmark_b->pos_W(), 1.0);
+    auto prior_c = std::make_shared<GenericPriorFactor>(202, landmark_c, landmark_c->pos_W(), 1.0);
     auto position_prior =
-        std::make_shared<PosePositionPriorFactor>(300, pose.get(), Eigen::Vector3d::Zero(), 1.0);
+        std::make_shared<PosePositionPriorFactor>(300, pose, Eigen::Vector3d::Zero(), 1.0);
     auto orientation_prior =
-        std::make_shared<PoseOrientationPriorFactor>(301, pose.get(), Eigen::Matrix3d::Identity(), 1.0);
+        std::make_shared<PoseOrientationPriorFactor>(301, pose, Eigen::Matrix3d::Identity(), 1.0);
 
     FactorGraph graph;
     graph.add_variable(pose);
@@ -211,8 +211,8 @@ TEST_CASE("FactorGraph can be edited in place", "[graph][edit]")
 
         // Add a replacement landmark and its factors
         auto landmark_d = std::make_shared<PositionVariable>(14, Eigen::Vector3d(0.5, 0.0, 6.0));
-        auto bearing_d = make_bearing(103, landmark_d.get());
-        auto prior_d = std::make_shared<GenericPriorFactor>(203, landmark_d.get(), landmark_d->pos_W(), 1.0);
+        auto bearing_d = make_bearing(103, landmark_d);
+        auto prior_d = std::make_shared<GenericPriorFactor>(203, landmark_d, landmark_d->pos_W(), 1.0);
 
         graph.add_variable(landmark_d);
         graph.add_factor(bearing_d);
@@ -279,7 +279,7 @@ TEST_CASE("FactorGraph can be edited in place", "[graph][edit]")
     SECTION("finalize_structure rejects factors referencing unknown variables")
     {
         auto orphan = std::make_shared<PositionVariable>(99, Eigen::Vector3d(0.0, 0.0, 5.0));
-        graph.add_factor(make_bearing(999, orphan.get()));
+        graph.add_factor(make_bearing(999, orphan));
         REQUIRE_THROWS_AS(graph.finalize_structure(), std::runtime_error);
     }
 }
@@ -303,9 +303,9 @@ TEST_CASE("FactorGraph auto-assigns negative IDs and supports emplace helpers", 
     pose->set_constant(true);
     REQUIRE(pose->id() == 2);
 
-    auto f0 = graph.emplace_factor<GenericPriorFactor>(explicit_lm.get(), Eigen::Vector3d(1.0, 0.0, 0.0), 1.0);
-    auto f1 = graph.emplace_factor<GenericPriorFactor>(auto_lm.get(), Eigen::Vector3d(0.0, 2.0, 0.0), 1.0);
-    auto f2 = std::make_shared<BearingObservationFactor>(-5, pose.get(), auto_lm.get(),
+    auto f0 = graph.emplace_factor<GenericPriorFactor>(explicit_lm, Eigen::Vector3d(1.0, 0.0, 0.0), 1.0);
+    auto f1 = graph.emplace_factor<GenericPriorFactor>(auto_lm, Eigen::Vector3d(0.0, 2.0, 0.0), 1.0);
+    auto f2 = std::make_shared<BearingObservationFactor>(-5, pose, auto_lm,
                                                          Eigen::Vector3d(0.0, 1.0, 0.0), 1.0);
     REQUIRE(graph.add_factor(f2) == 2);
     REQUIRE(f0->id() == 0);
@@ -316,7 +316,7 @@ TEST_CASE("FactorGraph auto-assigns negative IDs and supports emplace helpers", 
     graph.force_remove_variable(auto_id);
     auto next_lm = graph.emplace_variable<PositionVariable>(Eigen::Vector3d(0.0, 0.0, 3.0));
     REQUIRE(next_lm->id() == 3);
-    auto f3 = graph.emplace_factor<GenericPriorFactor>(next_lm.get(), Eigen::Vector3d(0.0, 0.0, 3.0), 1.0);
+    auto f3 = graph.emplace_factor<GenericPriorFactor>(next_lm, Eigen::Vector3d(0.0, 0.0, 3.0), 1.0);
     REQUIRE(f3->id() == 3);
 
     graph.finalize_structure();
@@ -445,8 +445,8 @@ TEST_CASE("FactorGraph apply_increment", "[FactorGraph][apply_increment]")
         FactorGraph graph;
         graph.add_variable(landmark1);
         graph.add_variable(landmark2);
-        auto prior1 = std::make_shared<GenericPriorFactor>(1, landmark1.get(), landmark1_init, 1.0);
-        auto prior2 = std::make_shared<GenericPriorFactor>(2, landmark2.get(), landmark2_init, 1.0);
+        auto prior1 = std::make_shared<GenericPriorFactor>(1, landmark1, landmark1_init, 1.0);
+        auto prior2 = std::make_shared<GenericPriorFactor>(2, landmark2, landmark2_init, 1.0);
         graph.add_factor(prior1);
         graph.add_factor(prior2);
         graph.finalize_structure();
@@ -483,7 +483,7 @@ TEST_CASE("FactorGraph apply_increment", "[FactorGraph][apply_increment]")
         FactorGraph graph;
         graph.add_variable(var1);
         graph.add_variable(var2);
-        auto prior = std::make_shared<GenericPriorFactor>(1, var2.get(), Eigen::Vector3d(4.0, 5.0, 6.0), 1.0);
+        auto prior = std::make_shared<GenericPriorFactor>(1, var2, Eigen::Vector3d(4.0, 5.0, 6.0), 1.0);
         graph.add_factor(prior);
         graph.finalize_structure();
 
@@ -513,7 +513,7 @@ TEST_CASE("FactorGraph apply_increment", "[FactorGraph][apply_increment]")
         dx.setZero();
         REQUIRE_THROWS(graph.apply_increment(dx));
 
-        auto prior = std::make_shared<GenericPriorFactor>(1, var.get(), Eigen::Vector3d(1.0, 2.0, 3.0), 1.0);
+        auto prior = std::make_shared<GenericPriorFactor>(1, var, Eigen::Vector3d(1.0, 2.0, 3.0), 1.0);
         graph.add_factor(prior);
         graph.finalize_structure();
 
@@ -535,8 +535,8 @@ TEST_CASE("FactorGraph apply_increment", "[FactorGraph][apply_increment]")
         FactorGraph graph;
         graph.add_variable(landmark1);
         graph.add_variable(landmark2);
-        auto prior1 = std::make_shared<GenericPriorFactor>(1, landmark1.get(), Eigen::Vector3d(1.0, 2.0, 3.0), 1.0);
-        auto prior2 = std::make_shared<GenericPriorFactor>(2, landmark2.get(), Eigen::Vector3d(4.0, 5.0, 6.0), 1.0);
+        auto prior1 = std::make_shared<GenericPriorFactor>(1, landmark1, Eigen::Vector3d(1.0, 2.0, 3.0), 1.0);
+        auto prior2 = std::make_shared<GenericPriorFactor>(2, landmark2, Eigen::Vector3d(4.0, 5.0, 6.0), 1.0);
         graph.add_factor(prior1);
         graph.add_factor(prior2);
         graph.finalize_structure();
@@ -590,15 +590,15 @@ TEST_CASE("FactorGraph ID Collision Detection", "[factor_graph][error_handling]"
 
         // Add first factor with ID = 10
         Eigen::Vector3d bearing(0.0, 0.0, 1.0);
-        auto factor1 = std::make_shared<BearingObservationFactor>(10, pose.get(), landmark.get(), bearing, 1.0);
+        auto factor1 = std::make_shared<BearingObservationFactor>(10, pose, landmark, bearing, 1.0);
         REQUIRE_NOTHROW(graph.add_factor(factor1));
 
         // Try to add second factor with same ID = 10
-        auto factor2 = std::make_shared<BearingObservationFactor>(10, pose.get(), landmark.get(), bearing, 1.0);
+        auto factor2 = std::make_shared<BearingObservationFactor>(10, pose, landmark, bearing, 1.0);
         REQUIRE_THROWS_AS(graph.add_factor(factor2), std::runtime_error);
 
         // Different ID should work fine
-        auto factor3 = std::make_shared<BearingObservationFactor>(11, pose.get(), landmark.get(), bearing, 1.0);
+        auto factor3 = std::make_shared<BearingObservationFactor>(11, pose, landmark, bearing, 1.0);
         REQUIRE_NOTHROW(graph.add_factor(factor3));
     }
 }
@@ -610,11 +610,11 @@ TEST_CASE("FactorGraph adjacency query and Factor::set_enabled", "[factor_graph]
     auto x1 = graph->emplace_variable<PositionVariable>(Eigen::Vector3d::Zero());
     auto x2 = graph->emplace_variable<PositionVariable>(Eigen::Vector3d::Zero());
 
-    auto f_prior1 = graph->emplace_factor<GenericPriorFactor>(x1.get(), Eigen::Vector3d(1.0, 2.0, 3.0), 1.0);
-    auto f_outlier = graph->emplace_factor<GenericPriorFactor>(x1.get(), Eigen::Vector3d(100.0, 100.0, 100.0), 0.1);
+    auto f_prior1 = graph->emplace_factor<GenericPriorFactor>(x1, Eigen::Vector3d(1.0, 2.0, 3.0), 1.0);
+    auto f_outlier = graph->emplace_factor<GenericPriorFactor>(x1, Eigen::Vector3d(100.0, 100.0, 100.0), 0.1);
     auto diff_var = graph->emplace_variable<GenericVariable>(Eigen::Vector3d(1.0, 0.0, 0.0));
     diff_var->set_constant(true);
-    auto f_between = graph->emplace_factor<GenericBetweenFactor>(x1.get(), x2.get(), diff_var.get(), 1.0);
+    auto f_between = graph->emplace_factor<GenericBetweenFactor>(x1, x2, diff_var, 1.0);
 
     // Adjacency query
     auto x1_factors = graph->get_factors_for_variable(x1->id());

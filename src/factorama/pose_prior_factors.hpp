@@ -22,12 +22,12 @@ namespace factorama
     class PosePositionPriorFactor final : public Factor
     {
     public:
-        PosePositionPriorFactor(int id, PoseVariable *pose, const Eigen::Vector3d& pos_prior, double sigma = 1.0);
+        PosePositionPriorFactor(int id, std::shared_ptr<PoseVariable> pose, const Eigen::Vector3d& pos_prior, double sigma = 1.0);
 
         int residual_size() const override { return size_; }
         FactorType::FactorTypeEnum type() const override { return FactorType::pose_position_prior; }
 
-        std::vector<Variable *> variables() override;
+        std::vector<std::shared_ptr<Variable>> variables() override;
         std::string name() const override;
 
     protected:
@@ -35,7 +35,7 @@ namespace factorama
         void compute_raw_jacobians(std::vector<Eigen::MatrixXd>& jacobians) const override;
 
     private:
-        PoseVariable *pose_;
+        std::shared_ptr<PoseVariable> pose_;
         Eigen::Vector3d pos_prior_;
         int size_ = 3;
     };
@@ -55,12 +55,12 @@ namespace factorama
     class PoseOrientationPriorFactor final : public Factor
     {
     public:
-        PoseOrientationPriorFactor(int id, PoseVariable *pose, const Eigen::Matrix3d& dcm_CW_prior, double sigma = 1.0);
+        PoseOrientationPriorFactor(int id, std::shared_ptr<PoseVariable> pose, const Eigen::Matrix3d& dcm_CW_prior, double sigma = 1.0);
 
         int residual_size() const override { return size_; }
         FactorType::FactorTypeEnum type() const override { return FactorType::pose_orientation_prior; }
 
-        std::vector<Variable *> variables() override;
+        std::vector<std::shared_ptr<Variable>> variables() override;
         std::string name() const override;
 
     protected:
@@ -68,7 +68,7 @@ namespace factorama
         void compute_raw_jacobians(std::vector<Eigen::MatrixXd>& jacobians) const override;
 
     private:
-        PoseVariable *pose_;
+        std::shared_ptr<PoseVariable> pose_;
         Eigen::Vector3d rot_CW_prior_;
         int size_ = 3;
     };
@@ -82,17 +82,17 @@ namespace factorama
     class PosePriorFactor final : public Factor
     {
     public:
-        PosePriorFactor(int id, PoseVariable *pose, const Eigen::Vector3d& pos_prior,
+        PosePriorFactor(int id, std::shared_ptr<PoseVariable> pose, const Eigen::Vector3d& pos_prior,
                         const Eigen::Matrix3d& dcm_CW_prior, double position_sigma = 1.0,
                         double angle_sigma = 1.0);
 
-        PosePriorFactor(int id, PoseVariable *pose, const Eigen::Matrix<double, 6, 1>& pose_CW_prior,
+        PosePriorFactor(int id, std::shared_ptr<PoseVariable> pose, const Eigen::Matrix<double, 6, 1>& pose_CW_prior,
                         double position_sigma = 1.0, double angle_sigma = 1.0);
 
         int residual_size() const override { return size_; }
         FactorType::FactorTypeEnum type() const override { return FactorType::pose_prior; }
 
-        std::vector<Variable *> variables() override;
+        std::vector<std::shared_ptr<Variable>> variables() override;
         std::string name() const override;
 
     protected:
@@ -100,7 +100,7 @@ namespace factorama
         void compute_raw_jacobians(std::vector<Eigen::MatrixXd>& jacobians) const override;
 
     private:
-        PoseVariable *pose_;
+        std::shared_ptr<PoseVariable> pose_;
         Eigen::Vector3d pos_prior_;
         Eigen::Matrix3d dcm_CW_prior_;
         int size_ = 6;

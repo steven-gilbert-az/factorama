@@ -5,8 +5,8 @@
 namespace factorama
 {
 
-    TrapezoidalIntegrationFactor::TrapezoidalIntegrationFactor(int id, Variable *var_1, Variable *var_2,
-                                                               Variable *vel_1, Variable *vel_2,
+    TrapezoidalIntegrationFactor::TrapezoidalIntegrationFactor(int id, std::shared_ptr<Variable> var_1, std::shared_ptr<Variable> var_2,
+                                                               std::shared_ptr<Variable> vel_1, std::shared_ptr<Variable> vel_2,
                                                                double dt, double sigma, int initial_index)
         : var_1_(var_1)
         , var_2_(var_2)
@@ -92,7 +92,7 @@ namespace factorama
         }
     }
 
-    std::vector<Variable *> TrapezoidalIntegrationFactor::variables()
+    std::vector<std::shared_ptr<Variable>> TrapezoidalIntegrationFactor::variables()
     {
         return {var_1_, var_2_, vel_1_, vel_2_};
     }

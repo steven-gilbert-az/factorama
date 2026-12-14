@@ -4,7 +4,7 @@
 namespace factorama
 {
 
-    PosePositionPriorFactor::PosePositionPriorFactor(int id, PoseVariable *pose, const Eigen::Vector3d& pos_prior,
+    PosePositionPriorFactor::PosePositionPriorFactor(int id, std::shared_ptr<PoseVariable> pose, const Eigen::Vector3d& pos_prior,
                                                      double sigma)
         : pose_(pose)
         , pos_prior_(pos_prior)
@@ -34,7 +34,7 @@ namespace factorama
         }
     }
 
-    std::vector<Variable *> PosePositionPriorFactor::variables()
+    std::vector<std::shared_ptr<Variable>> PosePositionPriorFactor::variables()
     {
         return {pose_};
     }
@@ -44,7 +44,7 @@ namespace factorama
         return "PosePositionPriorFactor(" + pose_->name() + ")";
     }
 
-    PoseOrientationPriorFactor::PoseOrientationPriorFactor(int id, PoseVariable *pose,
+    PoseOrientationPriorFactor::PoseOrientationPriorFactor(int id, std::shared_ptr<PoseVariable> pose,
                                                            const Eigen::Matrix3d& dcm_CW_prior, double sigma)
         : pose_(pose)
     {
@@ -83,7 +83,7 @@ namespace factorama
         }
     }
 
-    std::vector<Variable *> PoseOrientationPriorFactor::variables()
+    std::vector<std::shared_ptr<Variable>> PoseOrientationPriorFactor::variables()
     {
         return {pose_};
     }
@@ -93,7 +93,7 @@ namespace factorama
         return "PoseOrientationPriorFactor(" + pose_->name() + ")";
     }
 
-    PosePriorFactor::PosePriorFactor(int id, PoseVariable *pose, const Eigen::Vector3d& pos_prior,
+    PosePriorFactor::PosePriorFactor(int id, std::shared_ptr<PoseVariable> pose, const Eigen::Vector3d& pos_prior,
                                      const Eigen::Matrix3d& dcm_CW_prior, double position_sigma,
                                      double angle_sigma)
         : pose_(pose)
@@ -108,7 +108,7 @@ namespace factorama
         set_sigmas(sigmas);
     }
 
-    PosePriorFactor::PosePriorFactor(int id, PoseVariable *pose, const Eigen::Matrix<double, 6, 1>& pose_CW_prior,
+    PosePriorFactor::PosePriorFactor(int id, std::shared_ptr<PoseVariable> pose, const Eigen::Matrix<double, 6, 1>& pose_CW_prior,
                                      double position_sigma, double angle_sigma)
         : PosePriorFactor(id, pose, pose_CW_prior.head<3>(), ExpMapSO3(pose_CW_prior.tail<3>()),
                           position_sigma, angle_sigma)
@@ -139,7 +139,7 @@ namespace factorama
         }
     }
 
-    std::vector<Variable *> PosePriorFactor::variables()
+    std::vector<std::shared_ptr<Variable>> PosePriorFactor::variables()
     {
         return {pose_};
     }

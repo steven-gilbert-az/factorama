@@ -215,182 +215,157 @@ PYBIND11_MODULE(_factorama, m) {
 
     // Bind factor classes (keep_alive ties referenced Python Variable objects to the Factor's lifetime)
     py::class_<factorama::BearingObservationFactor, std::shared_ptr<factorama::BearingObservationFactor>, factorama::Factor>(m, "BearingObservationFactor")
-        .def(py::init<int, factorama::PoseVariable*, factorama::PositionVariable*,
+        .def(py::init<int, std::shared_ptr<factorama::PoseVariable>, std::shared_ptr<factorama::PositionVariable>,
                       const Eigen::Vector3d&, double>(),
              "Create a BearingObservationFactor",
              py::arg("id"), py::arg("pose_var"), py::arg("landmark_var"),
-             py::arg("bearing_C_observed"), py::arg("angle_sigma") = 1.0,
-             py::keep_alive<1, 3>(), py::keep_alive<1, 4>())
+             py::arg("bearing_C_observed"), py::arg("angle_sigma") = 1.0)
         .def("bearing_C_obs", &factorama::BearingObservationFactor::bearing_C_obs);
 
     py::class_<factorama::GenericPriorFactor, 
                std::shared_ptr<factorama::GenericPriorFactor>, 
                factorama::Factor>(m, "GenericPriorFactor")
-        .def(py::init<int, factorama::Variable*, const Eigen::VectorXd&, double>(),
+        .def(py::init<int, std::shared_ptr<factorama::Variable>, const Eigen::VectorXd&, double>(),
              "Create a GenericPriorFactor",
-             py::arg("id"), py::arg("variable"), py::arg("prior_value"), py::arg("sigma") = 1.0,
-             py::keep_alive<1, 3>());
+             py::arg("id"), py::arg("variable"), py::arg("prior_value"), py::arg("sigma") = 1.0);
 
     py::class_<factorama::InverseRangeBearingFactor, std::shared_ptr<factorama::InverseRangeBearingFactor>, factorama::Factor>(m, "InverseRangeBearingFactor")
-        .def(py::init<int, factorama::PoseVariable*, factorama::InverseRangeVariable*, 
+        .def(py::init<int, std::shared_ptr<factorama::PoseVariable>, std::shared_ptr<factorama::InverseRangeVariable>, 
                       const Eigen::Vector3d&, double>(),
              "Create an InverseRangeBearingFactor",
              py::arg("id"), py::arg("pose_var"), py::arg("inverse_range_var"), 
-             py::arg("bearing_C_observed"), py::arg("angle_sigma") = 1.0,
-             py::keep_alive<1, 3>(), py::keep_alive<1, 4>())
+             py::arg("bearing_C_observed"), py::arg("angle_sigma") = 1.0)
         .def("bearing_C_obs", &factorama::InverseRangeBearingFactor::bearing_C_obs, py::return_value_policy::reference);
 
     py::class_<factorama::GenericBetweenFactor, std::shared_ptr<factorama::GenericBetweenFactor>, factorama::Factor>(m, "GenericBetweenFactor")
-        .def(py::init<int, factorama::Variable*, factorama::Variable*, factorama::Variable*, double>(),
+        .def(py::init<int, std::shared_ptr<factorama::Variable>, std::shared_ptr<factorama::Variable>, std::shared_ptr<factorama::Variable>, double>(),
              "Create a GenericBetweenFactor",
-             py::arg("id"), py::arg("var_a"), py::arg("var_b"), py::arg("measured_diff"), py::arg("sigma") = 1.0,
-             py::keep_alive<1, 3>(), py::keep_alive<1, 4>(), py::keep_alive<1, 5>());
+             py::arg("id"), py::arg("var_a"), py::arg("var_b"), py::arg("measured_diff"), py::arg("sigma") = 1.0);
 
     py::class_<factorama::LinearVelocityFactor, std::shared_ptr<factorama::LinearVelocityFactor>, factorama::Factor>(m, "LinearVelocityFactor")
-        .def(py::init<int, factorama::Variable*, factorama::Variable*, factorama::Variable*, double, double, int>(),
+        .def(py::init<int, std::shared_ptr<factorama::Variable>, std::shared_ptr<factorama::Variable>, std::shared_ptr<factorama::Variable>, double, double, int>(),
              "Create a LinearVelocityFactor",
              py::arg("id"), py::arg("var_1"), py::arg("var_2"), py::arg("velocity_variable"),
-             py::arg("dt"), py::arg("sigma") = 1.0, py::arg("initial_index") = 0,
-             py::keep_alive<1, 3>(), py::keep_alive<1, 4>(), py::keep_alive<1, 5>());
+             py::arg("dt"), py::arg("sigma") = 1.0, py::arg("initial_index") = 0);
 
     py::class_<factorama::TrapezoidalIntegrationFactor, std::shared_ptr<factorama::TrapezoidalIntegrationFactor>, factorama::Factor>(m, "TrapezoidalIntegrationFactor")
-        .def(py::init<int, factorama::Variable*, factorama::Variable*, factorama::Variable*, factorama::Variable*, double, double, int>(),
+        .def(py::init<int, std::shared_ptr<factorama::Variable>, std::shared_ptr<factorama::Variable>, std::shared_ptr<factorama::Variable>, std::shared_ptr<factorama::Variable>, double, double, int>(),
              "Create a TrapezoidalIntegrationFactor",
              py::arg("id"), py::arg("var_1"), py::arg("var_2"), py::arg("vel_1"), py::arg("vel_2"),
-             py::arg("dt"), py::arg("sigma") = 1.0, py::arg("initial_index") = 0,
-             py::keep_alive<1, 3>(), py::keep_alive<1, 4>(), py::keep_alive<1, 5>(), py::keep_alive<1, 6>())
+             py::arg("dt"), py::arg("sigma") = 1.0, py::arg("initial_index") = 0)
         .def("dt", &factorama::TrapezoidalIntegrationFactor::dt)
         .def("initial_index", &factorama::TrapezoidalIntegrationFactor::initial_index);
 
     py::class_<factorama::LinearDifferenceFactor, std::shared_ptr<factorama::LinearDifferenceFactor>, factorama::Factor>(m, "LinearDifferenceFactor")
-        .def(py::init<int, factorama::Variable*, factorama::Variable*, const Eigen::VectorXd&, double, int>(),
+        .def(py::init<int, std::shared_ptr<factorama::Variable>, std::shared_ptr<factorama::Variable>, const Eigen::VectorXd&, double, int>(),
              "Create a LinearDifferenceFactor with expected delta",
              py::arg("id"), py::arg("var_1"), py::arg("var_2"), py::arg("expected_delta"),
-             py::arg("sigma") = 1.0, py::arg("initial_index") = 0,
-             py::keep_alive<1, 3>(), py::keep_alive<1, 4>())
-        .def(py::init<int, factorama::Variable*, factorama::Variable*, double, int, int>(),
+             py::arg("sigma") = 1.0, py::arg("initial_index") = 0)
+        .def(py::init<int, std::shared_ptr<factorama::Variable>, std::shared_ptr<factorama::Variable>, double, int, int>(),
              "Create a zero-delta LinearDifferenceFactor",
              py::arg("id"), py::arg("var_1"), py::arg("var_2"),
-             py::arg("sigma") = 1.0, py::arg("initial_index") = 0, py::arg("dim") = -1,
-             py::keep_alive<1, 3>(), py::keep_alive<1, 4>())
+             py::arg("sigma") = 1.0, py::arg("initial_index") = 0, py::arg("dim") = -1)
         .def("expected_delta", &factorama::LinearDifferenceFactor::expected_delta)
         .def("initial_index", &factorama::LinearDifferenceFactor::initial_index);
 
     py::class_<factorama::OrientationBetweenFactor, std::shared_ptr<factorama::OrientationBetweenFactor>, factorama::Factor>(m, "OrientationBetweenFactor")
-        .def(py::init<int, factorama::Variable*, factorama::Variable*, const Eigen::Matrix3d&, double>(),
+        .def(py::init<int, std::shared_ptr<factorama::Variable>, std::shared_ptr<factorama::Variable>, const Eigen::Matrix3d&, double>(),
              "Create an OrientationBetweenFactor for PoseVariable or RotationVariable",
              py::arg("id"), py::arg("var_1"), py::arg("var_2"),
              py::arg("dcm_21_expected") = Eigen::Matrix3d::Identity(),
-             py::arg("angle_sigma") = 1.0,
-             py::keep_alive<1, 3>(), py::keep_alive<1, 4>())
+             py::arg("angle_sigma") = 1.0)
         .def("dcm_21_expected", &factorama::OrientationBetweenFactor::dcm_21_expected);
 
     py::class_<factorama::PosePositionPriorFactor, std::shared_ptr<factorama::PosePositionPriorFactor>, factorama::Factor>(m, "PosePositionPriorFactor")
-        .def(py::init<int, factorama::PoseVariable*, const Eigen::Vector3d&, double>(),
+        .def(py::init<int, std::shared_ptr<factorama::PoseVariable>, const Eigen::Vector3d&, double>(),
              "Create a PosePositionPriorFactor",
-             py::arg("id"), py::arg("pose"), py::arg("pos_prior"), py::arg("sigma") = 1.0,
-             py::keep_alive<1, 3>());
+             py::arg("id"), py::arg("pose"), py::arg("pos_prior"), py::arg("sigma") = 1.0);
 
     py::class_<factorama::PoseOrientationPriorFactor, std::shared_ptr<factorama::PoseOrientationPriorFactor>, factorama::Factor>(m, "PoseOrientationPriorFactor")
-        .def(py::init<int, factorama::PoseVariable*, const Eigen::Matrix3d&, double>(),
+        .def(py::init<int, std::shared_ptr<factorama::PoseVariable>, const Eigen::Matrix3d&, double>(),
              "Create a PoseOrientationPriorFactor",
-             py::arg("id"), py::arg("pose"), py::arg("rotvec_prior"), py::arg("sigma") = 1.0,
-             py::keep_alive<1, 3>());
+             py::arg("id"), py::arg("pose"), py::arg("rotvec_prior"), py::arg("sigma") = 1.0);
 
     py::class_<factorama::PosePositionBetweenFactor, std::shared_ptr<factorama::PosePositionBetweenFactor>, factorama::Factor>(m, "PosePositionBetweenFactor")
-        .def(py::init<int, factorama::PoseVariable*, factorama::PoseVariable*, factorama::Variable*, double, bool>(),
+        .def(py::init<int, std::shared_ptr<factorama::PoseVariable>, std::shared_ptr<factorama::PoseVariable>, std::shared_ptr<factorama::Variable>, double, bool>(),
              "Create a PosePositionBetweenFactor",
              py::arg("id"), py::arg("pose_a"), py::arg("pose_b"), py::arg("measured_diff"),
-             py::arg("sigma") = 1.0, py::arg("local_frame") = false,
-             py::keep_alive<1, 3>(), py::keep_alive<1, 4>(), py::keep_alive<1, 5>());
+             py::arg("sigma") = 1.0, py::arg("local_frame") = false);
 
     py::class_<factorama::PoseOrientationBetweenFactor, std::shared_ptr<factorama::PoseOrientationBetweenFactor>, factorama::Factor>(m, "PoseOrientationBetweenFactor")
-        .def(py::init<int, factorama::PoseVariable*, factorama::PoseVariable*, factorama::RotationVariable*, double>(),
+        .def(py::init<int, std::shared_ptr<factorama::PoseVariable>, std::shared_ptr<factorama::PoseVariable>, std::shared_ptr<factorama::RotationVariable>, double>(),
              "Create a PoseOrientationBetweenFactor",
-             py::arg("id"), py::arg("pose1"), py::arg("pose2"), py::arg("calibration_rotation_12"), py::arg("angle_sigma") = 1.0,
-             py::keep_alive<1, 3>(), py::keep_alive<1, 4>(), py::keep_alive<1, 5>());
+             py::arg("id"), py::arg("pose1"), py::arg("pose2"), py::arg("calibration_rotation_12"), py::arg("angle_sigma") = 1.0);
 
     py::class_<factorama::RotationPriorFactor, std::shared_ptr<factorama::RotationPriorFactor>, factorama::Factor>(m, "RotationPriorFactor")
-        .def(py::init<int, factorama::RotationVariable*, const Eigen::Matrix3d&, double>(),
+        .def(py::init<int, std::shared_ptr<factorama::RotationVariable>, const Eigen::Matrix3d&, double>(),
              "Create a RotationPriorFactor",
-             py::arg("id"), py::arg("rotation"), py::arg("dcm_AB_prior"), py::arg("sigma") = 1.0,
-             py::keep_alive<1, 3>());
+             py::arg("id"), py::arg("rotation"), py::arg("dcm_AB_prior"), py::arg("sigma") = 1.0);
 
     py::class_<factorama::BearingProjectionFactor2D, std::shared_ptr<factorama::BearingProjectionFactor2D>, factorama::Factor>(m, "BearingProjectionFactor2D")
-        .def(py::init<int, factorama::PoseVariable*, factorama::PositionVariable*, const Eigen::Vector3d&, double, double>(),
+        .def(py::init<int, std::shared_ptr<factorama::PoseVariable>, std::shared_ptr<factorama::PositionVariable>, const Eigen::Vector3d&, double, double>(),
              "Create a BearingProjectionFactor2D",
              py::arg("id"), py::arg("pose"), py::arg("landmark"), py::arg("bearing_C_observed"),
-             py::arg("sigma") = 1.0, py::arg("along_tolerance_epsilon") = 1e-6,
-             py::keep_alive<1, 3>(), py::keep_alive<1, 4>());
+             py::arg("sigma") = 1.0, py::arg("along_tolerance_epsilon") = 1e-6);
 
     py::class_<factorama::PlaneFactor, std::shared_ptr<factorama::PlaneFactor>, factorama::Factor>(m, "PlaneFactor")
-        .def(py::init<int, factorama::Variable*, factorama::PlaneVariable*, double>(),
+        .def(py::init<int, std::shared_ptr<factorama::Variable>, std::shared_ptr<factorama::PlaneVariable>, double>(),
              "Create a PlaneFactor",
-             py::arg("id"), py::arg("point_var"), py::arg("plane_var"), py::arg("sigma") = 1.0,
-             py::keep_alive<1, 3>(), py::keep_alive<1, 4>())
-        .def(py::init<int, factorama::Variable*, factorama::PlaneVariable*, double, bool, double, const Eigen::Vector3d&>(),
+             py::arg("id"), py::arg("point_var"), py::arg("plane_var"), py::arg("sigma") = 1.0)
+        .def(py::init<int, std::shared_ptr<factorama::Variable>, std::shared_ptr<factorama::PlaneVariable>, double, bool, double, const Eigen::Vector3d&>(),
              "Create a PlaneFactor with distance scaling",
              py::arg("id"), py::arg("point_var"), py::arg("plane_var"), py::arg("sigma"),
-             py::arg("do_distance_scaling"), py::arg("dist_scaling_r0"), py::arg("dist_scaling_p0"),
-             py::keep_alive<1, 3>(), py::keep_alive<1, 4>());
+             py::arg("do_distance_scaling"), py::arg("dist_scaling_r0"), py::arg("dist_scaling_p0"));
 
     py::class_<factorama::PlanePriorFactor, std::shared_ptr<factorama::PlanePriorFactor>, factorama::Factor>(m, "PlanePriorFactor")
-        .def(py::init<int, factorama::PlaneVariable*, const Eigen::Vector3d&, double, double, double>(),
+        .def(py::init<int, std::shared_ptr<factorama::PlaneVariable>, const Eigen::Vector3d&, double, double, double>(),
              "Create a PlanePriorFactor",
              py::arg("id"), py::arg("plane"), py::arg("normal_prior"), py::arg("distance_prior"),
-             py::arg("normal_sigma") = 1.0, py::arg("distance_sigma") = 1.0,
-             py::keep_alive<1, 3>());
+             py::arg("normal_sigma") = 1.0, py::arg("distance_sigma") = 1.0);
 
     py::class_<factorama::BearingObservationFactor2D, std::shared_ptr<factorama::BearingObservationFactor2D>, factorama::Factor>(m, "BearingObservationFactor2D")
-        .def(py::init<int, factorama::Pose2DVariable*, factorama::Variable*, double, double>(),
+        .def(py::init<int, std::shared_ptr<factorama::Pose2DVariable>, std::shared_ptr<factorama::Variable>, double, double>(),
              "Create a BearingObservationFactor2D",
              py::arg("id"), py::arg("pose_var"), py::arg("landmark_var"),
-             py::arg("bearing_angle_obs"), py::arg("angle_sigma") = 1.0,
-             py::keep_alive<1, 3>(), py::keep_alive<1, 4>())
+             py::arg("bearing_angle_obs"), py::arg("angle_sigma") = 1.0)
         .def("bearing_angle_obs", &factorama::BearingObservationFactor2D::bearing_angle_obs);
 
     py::class_<factorama::RangeBearingFactor2D, std::shared_ptr<factorama::RangeBearingFactor2D>, factorama::Factor>(m, "RangeBearingFactor2D")
-        .def(py::init<int, factorama::Pose2DVariable*, factorama::Variable*, double, double, double, double>(),
+        .def(py::init<int, std::shared_ptr<factorama::Pose2DVariable>, std::shared_ptr<factorama::Variable>, double, double, double, double>(),
              "Create a RangeBearingFactor2D",
              py::arg("id"), py::arg("pose_var"), py::arg("landmark_var"),
              py::arg("range_obs"), py::arg("bearing_angle_obs"),
-             py::arg("range_sigma") = 1.0, py::arg("bearing_sigma") = 1.0,
-             py::keep_alive<1, 3>(), py::keep_alive<1, 4>())
+             py::arg("range_sigma") = 1.0, py::arg("bearing_sigma") = 1.0)
         .def("range_obs", &factorama::RangeBearingFactor2D::range_obs)
         .def("bearing_angle_obs", &factorama::RangeBearingFactor2D::bearing_angle_obs);
 
     py::class_<factorama::Pose2DPriorFactor, std::shared_ptr<factorama::Pose2DPriorFactor>, factorama::Factor>(m, "Pose2DPriorFactor")
-        .def(py::init<int, factorama::Pose2DVariable*, const Eigen::Vector3d&, double, double>(),
+        .def(py::init<int, std::shared_ptr<factorama::Pose2DVariable>, const Eigen::Vector3d&, double, double>(),
              "Create a Pose2DPriorFactor",
              py::arg("id"), py::arg("pose_var"), py::arg("pose_prior"),
-             py::arg("position_sigma"), py::arg("angle_sigma"),
-             py::keep_alive<1, 3>());
+             py::arg("position_sigma"), py::arg("angle_sigma"));
 
     py::class_<factorama::Pose2DBetweenFactor, std::shared_ptr<factorama::Pose2DBetweenFactor>, factorama::Factor>(m, "Pose2DBetweenFactor")
-        .def(py::init<int, factorama::Pose2DVariable*, factorama::Pose2DVariable*, factorama::Variable*, double, double, bool>(),
+        .def(py::init<int, std::shared_ptr<factorama::Pose2DVariable>, std::shared_ptr<factorama::Pose2DVariable>, std::shared_ptr<factorama::Variable>, double, double, bool>(),
              "Create a Pose2DBetweenFactor",
              py::arg("id"), py::arg("pose_a"), py::arg("pose_b"), py::arg("measured_between_variable"),
-             py::arg("position_sigma"), py::arg("angle_sigma"), py::arg("local_frame") = false,
-             py::keep_alive<1, 3>(), py::keep_alive<1, 4>(), py::keep_alive<1, 5>());
+             py::arg("position_sigma"), py::arg("angle_sigma"), py::arg("local_frame") = false);
 
     py::class_<factorama::PosePriorFactor, std::shared_ptr<factorama::PosePriorFactor>, factorama::Factor>(m, "PosePriorFactor")
-        .def(py::init<int, factorama::PoseVariable*, const Eigen::Vector3d&, const Eigen::Matrix3d&, double, double>(),
+        .def(py::init<int, std::shared_ptr<factorama::PoseVariable>, const Eigen::Vector3d&, const Eigen::Matrix3d&, double, double>(),
              "Create a combined 6-DOF PosePriorFactor",
              py::arg("id"), py::arg("pose"), py::arg("pos_prior"), py::arg("dcm_CW_prior"),
-             py::arg("position_sigma") = 1.0, py::arg("angle_sigma") = 1.0,
-             py::keep_alive<1, 3>())
-        .def(py::init<int, factorama::PoseVariable*, const Eigen::Matrix<double, 6, 1>&, double, double>(),
+             py::arg("position_sigma") = 1.0, py::arg("angle_sigma") = 1.0)
+        .def(py::init<int, std::shared_ptr<factorama::PoseVariable>, const Eigen::Matrix<double, 6, 1>&, double, double>(),
              "Create a combined 6-DOF PosePriorFactor from 6D vector",
              py::arg("id"), py::arg("pose"), py::arg("pose_CW_prior"),
-             py::arg("position_sigma") = 1.0, py::arg("angle_sigma") = 1.0,
-             py::keep_alive<1, 3>());
+             py::arg("position_sigma") = 1.0, py::arg("angle_sigma") = 1.0);
 
     py::class_<factorama::PoseBetweenFactor, std::shared_ptr<factorama::PoseBetweenFactor>, factorama::Factor>(m, "PoseBetweenFactor")
-        .def(py::init<int, factorama::PoseVariable*, factorama::PoseVariable*, factorama::PoseVariable*, double, double, bool>(),
+        .def(py::init<int, std::shared_ptr<factorama::PoseVariable>, std::shared_ptr<factorama::PoseVariable>, std::shared_ptr<factorama::PoseVariable>, double, double, bool>(),
              "Create a combined 6-DOF PoseBetweenFactor",
              py::arg("id"), py::arg("pose_a"), py::arg("pose_b"), py::arg("measured_between"),
-             py::arg("position_sigma") = 1.0, py::arg("angle_sigma") = 1.0, py::arg("local_frame") = false,
-             py::keep_alive<1, 3>(), py::keep_alive<1, 4>(), py::keep_alive<1, 5>());
+             py::arg("position_sigma") = 1.0, py::arg("angle_sigma") = 1.0, py::arg("local_frame") = false);
 
     py::enum_<factorama::CoordinateTransformType>(m, "CoordinateTransformType")
         .value("PositionOnly", factorama::CoordinateTransformType::PositionOnly)
@@ -398,20 +373,18 @@ PYBIND11_MODULE(_factorama, m) {
         .value("PositionAndRotation", factorama::CoordinateTransformType::PositionAndRotation);
 
     py::class_<factorama::CoordinateTransformFactor, std::shared_ptr<factorama::CoordinateTransformFactor>, factorama::Factor>(m, "CoordinateTransformFactor")
-        .def(py::init<int, factorama::SimilarityTransformVariable*, factorama::Variable*,
-                      factorama::Variable*, double, factorama::CoordinateTransformType, double>(),
+        .def(py::init<int, std::shared_ptr<factorama::SimilarityTransformVariable>, std::shared_ptr<factorama::Variable>,
+                      std::shared_ptr<factorama::Variable>, double, factorama::CoordinateTransformType, double>(),
              "Create a CoordinateTransformFactor with a SimilarityTransformVariable",
              py::arg("id"), py::arg("transform_AB"), py::arg("var_A"), py::arg("var_B"),
              py::arg("position_sigma") = 1.0,
              py::arg("transform_type") = factorama::CoordinateTransformType::PositionOnly,
-             py::arg("angle_sigma") = -1.0,
-             py::keep_alive<1, 3>(), py::keep_alive<1, 4>(), py::keep_alive<1, 5>())
-        .def(py::init<int, factorama::RotationVariable*, factorama::Variable*,
-                      factorama::Variable*, double>(),
+             py::arg("angle_sigma") = -1.0)
+        .def(py::init<int, std::shared_ptr<factorama::RotationVariable>, std::shared_ptr<factorama::Variable>,
+                      std::shared_ptr<factorama::Variable>, double>(),
              "Create a RotationOnly CoordinateTransformFactor with a RotationVariable",
              py::arg("id"), py::arg("rot_AB"), py::arg("var_A"), py::arg("var_B"),
-             py::arg("angle_sigma") = 1.0,
-             py::keep_alive<1, 3>(), py::keep_alive<1, 4>(), py::keep_alive<1, 5>())
+             py::arg("angle_sigma") = 1.0)
         .def("transform_type", &factorama::CoordinateTransformFactor::transform_type);
 
     // Optimizer enums and settings
@@ -527,13 +500,13 @@ PYBIND11_MODULE(_factorama, m) {
         .def("setup", &factorama::SparseOptimizer::setup)
         .def("optimize", &factorama::SparseOptimizer::optimize)
         .def("prepare_to_estimate_covariances", &factorama::SparseOptimizer::prepare_to_estimate_covariances)
-        .def("estimate_covariance", [](factorama::SparseOptimizer& self, const factorama::Variable* variable) {
+        .def("estimate_covariance", [](factorama::SparseOptimizer& self, const std::shared_ptr<factorama::Variable>& variable) {
             bool valid = false;
             auto result = self.estimate_covariance(variable, valid);
             return std::make_tuple(result, valid);
         }, "Estimate covariance matrix for a specific variable, returns (matrix, valid)",
            py::arg("variable"))
-        .def("estimate_covariance", [](factorama::SparseOptimizer& self, const factorama::Variable* var_a, const factorama::Variable* var_b) {
+        .def("estimate_covariance", [](factorama::SparseOptimizer& self, const std::shared_ptr<factorama::Variable>& var_a, const std::shared_ptr<factorama::Variable>& var_b) {
             bool valid = false;
             auto result = self.estimate_covariance(var_a, var_b, valid);
             return std::make_tuple(result, valid);

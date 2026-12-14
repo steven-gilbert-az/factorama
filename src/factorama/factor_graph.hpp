@@ -129,7 +129,7 @@ namespace factorama
          * @param id Variable ID
          * @return Pointer to variable or nullptr if not found
          */
-        Variable *get_variable(int id) const;
+        std::shared_ptr<Variable> get_variable(int id) const;
 
         /**
          * @brief Get all variables in the graph
@@ -265,9 +265,9 @@ namespace factorama
         // Main storage - vector (like an array) and map
         //    variables_vector_, factors_ - shared_ptr, will manage memory
         //    variables_map_, factors_map_  - will store bare ptr, doesn't need to manage memory
-        std::unordered_map<int, Variable *> variables_map_;
+        std::unordered_map<int, std::shared_ptr<Variable>> variables_map_;
         std::vector<std::shared_ptr<Variable>> variables_vector_;
-        std::unordered_map<int, Factor *> factors_map_;
+        std::unordered_map<int, std::shared_ptr<Factor>> factors_map_;
         std::vector<std::shared_ptr<Factor>> factors_;
 
         // Structure bookkeeping

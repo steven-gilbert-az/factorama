@@ -32,7 +32,7 @@ namespace factorama
          * @param sigma Standard deviation of angular measurement (radians)
          * @param along_tolerance_epsilon Tolerance for numerical stability
          */
-        BearingProjectionFactor2D(int id, PoseVariable *pose, PositionVariable *landmark,
+        BearingProjectionFactor2D(int id, std::shared_ptr<PoseVariable> pose, std::shared_ptr<PositionVariable> landmark,
                                   const Eigen::Vector3d& bearing_C_observed, double sigma = 1.0,
                                   double along_tolerance_epsilon = 1e-6)
             : pose_(pose)
@@ -60,15 +60,15 @@ namespace factorama
             return FactorType::bearing_projection_2d;
         }
 
-        std::vector<Variable *> variables() override { return {pose_, landmark_}; }
+        std::vector<std::shared_ptr<Variable>> variables() override { return {pose_, landmark_}; }
 
     protected:
         void compute_raw_residual(Eigen::Ref<Eigen::VectorXd> result) const override;
         void compute_raw_jacobians(std::vector<Eigen::MatrixXd>& jacobians) const override;
 
     private:
-        PoseVariable *pose_;
-        PositionVariable *landmark_;
+        std::shared_ptr<PoseVariable> pose_;
+        std::shared_ptr<PositionVariable> landmark_;
         Eigen::Vector3d bearing_C_observed_; // measurement bearing (unit)
         Eigen::Matrix<double, 3, 2> T_;      // precomputed orthonormal basis (from k)
         double reverse_depth_tolerance_;     // small guard for alpha

@@ -22,22 +22,22 @@ namespace factorama
     class LinearVelocityFactor final : public Factor
     {
     public:
-        LinearVelocityFactor(int id, Variable *var_1, Variable *var_2, Variable *velocity_variable, double dt,
+        LinearVelocityFactor(int id, std::shared_ptr<Variable> var_1, std::shared_ptr<Variable> var_2, std::shared_ptr<Variable> velocity_variable, double dt,
                              double sigma = 1.0, int initial_index = 0);
 
         int residual_size() const override { return size_; }
         FactorType::FactorTypeEnum type() const override { return FactorType::linear_velocity; }
 
-        std::vector<Variable *> variables() override;
+        std::vector<std::shared_ptr<Variable>> variables() override;
 
     protected:
         void compute_raw_residual(Eigen::Ref<Eigen::VectorXd> result) const override;
         void compute_raw_jacobians(std::vector<Eigen::MatrixXd>& jacobians) const override;
 
     private:
-        Variable *var_1_;
-        Variable *var_2_;
-        Variable *velocity_variable_;
+        std::shared_ptr<Variable> var_1_;
+        std::shared_ptr<Variable> var_2_;
+        std::shared_ptr<Variable> velocity_variable_;
         double dt_;
         int initial_index_;
         int size_;

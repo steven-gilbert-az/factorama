@@ -4,7 +4,7 @@
 namespace factorama
 {
 
-    PlanePriorFactor::PlanePriorFactor(int id, PlaneVariable *plane, const Eigen::Vector3d& normal_prior,
+    PlanePriorFactor::PlanePriorFactor(int id, std::shared_ptr<PlaneVariable> plane, const Eigen::Vector3d& normal_prior,
                                        double distance_prior, double normal_sigma, double distance_sigma)
         : plane_(plane)
         , normal_prior_(normal_prior.normalized())
@@ -45,7 +45,7 @@ namespace factorama
         }
     }
 
-    std::vector<Variable *> PlanePriorFactor::variables()
+    std::vector<std::shared_ptr<Variable>> PlanePriorFactor::variables()
     {
         return {plane_};
     }

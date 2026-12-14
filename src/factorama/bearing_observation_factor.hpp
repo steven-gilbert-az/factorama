@@ -34,7 +34,7 @@ namespace factorama
          * @param bearing_C_observed Unit bearing vector in camera frame
          * @param angle_sigma Standard deviation of angular measurement (radians)
          */
-        BearingObservationFactor(int id, PoseVariable *pose_var, PositionVariable *landmark_var,
+        BearingObservationFactor(int id, std::shared_ptr<PoseVariable> pose_var, std::shared_ptr<PositionVariable> landmark_var,
                                  const Eigen::Vector3d& bearing_C_observed, double angle_sigma = 1.0)
             : pose_var_(pose_var)
             , landmark_var_(landmark_var)
@@ -49,7 +49,7 @@ namespace factorama
 
         int residual_size() const override { return size_; }
 
-        std::vector<Variable *> variables() override { return {pose_var_, landmark_var_}; }
+        std::vector<std::shared_ptr<Variable>> variables() override { return {pose_var_, landmark_var_}; }
 
         Eigen::Vector3d bearing_C_obs() const { return bearing_C_obs_; }
 
@@ -71,8 +71,8 @@ namespace factorama
         void compute_raw_jacobians(std::vector<Eigen::MatrixXd>& jacobians_out) const override;
 
     private:
-        PoseVariable *pose_var_;
-        PositionVariable *landmark_var_;
+        std::shared_ptr<PoseVariable> pose_var_;
+        std::shared_ptr<PositionVariable> landmark_var_;
         Eigen::Vector3d bearing_C_obs_;
         int size_;
     };

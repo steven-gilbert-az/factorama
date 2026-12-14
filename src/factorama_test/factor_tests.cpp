@@ -66,7 +66,7 @@ TEST_CASE("InverseRangeFactorSanityTest", "[sfm]")
     Eigen::Vector3d bearing_C_gt = dcm_CW * (landmark_pos_W - cam_pos_W).normalized();
 
     // Construct factor
-    InverseRangeBearingFactor factor(0, cam_pose.get(), inv_range_var.get(), bearing_C_gt);
+    InverseRangeBearingFactor factor(0, cam_pose, inv_range_var, bearing_C_gt);
 
     SECTION("Residual is small when guess is close")
     {
@@ -99,7 +99,7 @@ TEST_CASE("PosePositionPriorFactor: dimensions and residual")
     // double info_mag = 4.0;
     double sigma = 0.5;
 
-    PosePositionPriorFactor factor(0, pose.get(), pos_prior, sigma);
+    PosePositionPriorFactor factor(0, pose, pos_prior, sigma);
 
     SECTION("Residual dimension is correct")
     {
@@ -135,7 +135,7 @@ TEST_CASE("GenericPriorFactor: dimensions and residual with PositionVariable")
     // double info_mag = 4.0;
     double sigma = 0.5;
 
-    GenericPriorFactor factor(0, landmark.get(), prior, sigma);
+    GenericPriorFactor factor(0, landmark, prior, sigma);
 
     SECTION("Residual dimension is correct")
     {
@@ -176,7 +176,7 @@ TEST_CASE("BearingObservationFactor: analytical Jacobian matches numerical", "[j
         Eigen::Vector3d bearing_C = (Eigen::Vector3d(1, 0, 0)).normalized();
         double sigma = 0.1;
 
-        auto factor = std::make_shared<BearingObservationFactor>(0, pose.get(), landmark.get(), bearing_C, sigma);
+        auto factor = std::make_shared<BearingObservationFactor>(0, pose, landmark, bearing_C, sigma);
 
         std::vector<Eigen::MatrixXd> J_analytic;
         std::vector<Eigen::MatrixXd> J_numeric;
@@ -211,7 +211,7 @@ TEST_CASE("BearingObservationFactor: analytical Jacobian matches numerical", "[j
         Eigen::Vector3d bearing_C = Eigen::Vector3d(0.6, -0.3, 0.8).normalized();
         double sigma = 0.05; // Non-unit sigma
 
-        auto factor = std::make_shared<BearingObservationFactor>(0, pose.get(), landmark.get(), bearing_C, sigma);
+        auto factor = std::make_shared<BearingObservationFactor>(0, pose, landmark, bearing_C, sigma);
 
         std::vector<Eigen::MatrixXd> J_analytic;
         std::vector<Eigen::MatrixXd> J_numeric;
@@ -246,7 +246,7 @@ TEST_CASE("BearingObservationFactor: analytical Jacobian matches numerical", "[j
         Eigen::Vector3d bearing_C = Eigen::Vector3d(-0.4, 0.7, 0.6).normalized();
         double sigma = 0.2;
 
-        auto factor = std::make_shared<BearingObservationFactor>(0, pose.get(), landmark.get(), bearing_C, sigma);
+        auto factor = std::make_shared<BearingObservationFactor>(0, pose, landmark, bearing_C, sigma);
 
         std::vector<Eigen::MatrixXd> J_analytic;
         std::vector<Eigen::MatrixXd> J_numeric;
@@ -286,7 +286,7 @@ TEST_CASE("InverseRangeBearingFactor: analytical Jacobian matches numerical", "[
         Eigen::Vector3d bearing_C = dcm_CW * (lm_pos - cam_pos_W).normalized();
 
         double sigma = 0.1;
-        auto factor = std::make_shared<InverseRangeBearingFactor>(0, pose.get(), inv_range_var.get(), bearing_C, sigma);
+        auto factor = std::make_shared<InverseRangeBearingFactor>(0, pose, inv_range_var, bearing_C, sigma);
 
         std::vector<Eigen::MatrixXd> J_analytic;
         std::vector<Eigen::MatrixXd> J_numeric;
@@ -323,7 +323,7 @@ TEST_CASE("InverseRangeBearingFactor: analytical Jacobian matches numerical", "[
         Eigen::Vector3d bearing_C = dcm_CW * (lm_pos - cam_pos_W).normalized();
 
         double sigma = 0.08;
-        auto factor = std::make_shared<InverseRangeBearingFactor>(0, pose.get(), inv_range_var.get(), bearing_C, sigma);
+        auto factor = std::make_shared<InverseRangeBearingFactor>(0, pose, inv_range_var, bearing_C, sigma);
 
         std::vector<Eigen::MatrixXd> J_analytic;
         std::vector<Eigen::MatrixXd> J_numeric;
@@ -362,7 +362,7 @@ TEST_CASE("InverseRangeBearingFactor: analytical Jacobian matches numerical", "[
         Eigen::Vector3d bearing_C = dcm_CW * (lm_pos - cam_pos_W).normalized();
 
         double sigma = 0.15;
-        auto factor = std::make_shared<InverseRangeBearingFactor>(0, pose.get(), inv_range_var.get(), bearing_C, sigma);
+        auto factor = std::make_shared<InverseRangeBearingFactor>(0, pose, inv_range_var, bearing_C, sigma);
 
         std::vector<Eigen::MatrixXd> J_analytic;
         std::vector<Eigen::MatrixXd> J_numeric;
@@ -396,7 +396,7 @@ TEST_CASE("PoseOrientationBetweenFactor residual and jacobian numeric check", "[
         // Initial extrinsic rotation guess - identity
         auto extrinsic = std::make_shared<RotationVariable>(3, Eigen::Matrix3d::Identity());
 
-        PoseOrientationBetweenFactor factor(0, pose1.get(), pose2.get(), extrinsic.get());
+        PoseOrientationBetweenFactor factor(0, pose1, pose2, extrinsic);
 
         // Compute residual
         Eigen::VectorXd residual = factor.compute_residual();
@@ -408,7 +408,7 @@ TEST_CASE("PoseOrientationBetweenFactor residual and jacobian numeric check", "[
         REQUIRE(residual.size() == 3);
 
         // Numeric Jacobian check for each variable
-        std::vector<Variable *> vars = factor.variables();
+        auto vars = factor.variables();
         std::vector<Eigen::MatrixXd> analytic_jacs(3);
         factor.compute_jacobians(analytic_jacs);
 
@@ -454,7 +454,7 @@ TEST_CASE("PoseOrientationBetweenFactor residual and jacobian numeric check", "[
 
         double sigma = 0.75;
         auto factor =
-            std::make_shared<PoseOrientationBetweenFactor>(0, pose1.get(), pose2.get(), extrinsic_var.get(), sigma);
+            std::make_shared<PoseOrientationBetweenFactor>(0, pose1, pose2, extrinsic_var, sigma);
 
         std::vector<Eigen::MatrixXd> J_analytic;
         std::vector<Eigen::MatrixXd> J_numeric;
@@ -497,7 +497,7 @@ TEST_CASE("PoseOrientationBetweenFactor residual and jacobian numeric check", "[
 
         double sigma = 0.12;
         auto factor =
-            std::make_shared<PoseOrientationBetweenFactor>(0, pose1.get(), pose2.get(), extrinsic_var.get(), sigma);
+            std::make_shared<PoseOrientationBetweenFactor>(0, pose1, pose2, extrinsic_var, sigma);
 
         std::vector<Eigen::MatrixXd> J_analytic;
         std::vector<Eigen::MatrixXd> J_numeric;
@@ -535,7 +535,7 @@ TEST_CASE("GenericBetweenFactor residuals and jacobians with PositionVariable", 
         auto expected = std::make_shared<GenericVariable>(42, expected_vec);
         expected->set_constant(true);
 
-        GenericBetweenFactor factor(42, a.get(), b.get(), expected.get());
+        GenericBetweenFactor factor(42, a, b, expected);
 
         Eigen::VectorXd residual = factor.compute_residual();
         REQUIRE(is_approx_equal(residual, Eigen::Vector3d::Zero(), precision_tol));
@@ -557,7 +557,7 @@ TEST_CASE("GenericBetweenFactor residuals and jacobians with PositionVariable", 
         expected->set_constant(true);
         double sigma = 1.0;
 
-        GenericBetweenFactor factor(43, a.get(), b.get(), expected.get(), sigma);
+        GenericBetweenFactor factor(43, a, b, expected, sigma);
 
         Eigen::VectorXd residual = factor.compute_residual();
         Eigen::Vector3d expected_residual = b->value() - a->value();
@@ -580,7 +580,7 @@ TEST_CASE("GenericBetweenFactor residuals and jacobians with PositionVariable", 
         expected->set_constant(true);
 
         double sigma = 0.5; // weight = 2.0
-        GenericBetweenFactor factor(44, a.get(), b.get(), expected.get(), sigma);
+        GenericBetweenFactor factor(44, a, b, expected, sigma);
 
         Eigen::VectorXd residual = factor.compute_residual();
         Eigen::Vector3d expected_residual = 2.0 * (b->value() - a->value());
@@ -602,7 +602,7 @@ TEST_CASE("GenericBetweenFactor residuals and jacobians with PositionVariable", 
         auto expected = std::make_shared<GenericVariable>(45, Eigen::Vector3d::Zero());
         expected->set_constant(true);
 
-        GenericBetweenFactor factor(45, a.get(), b.get(), expected.get());
+        GenericBetweenFactor factor(45, a, b, expected);
 
         std::vector<Eigen::MatrixXd> J;
         factor.compute_jacobians(J);
@@ -620,7 +620,7 @@ TEST_CASE("GenericBetweenFactor residuals and jacobians with PositionVariable", 
         auto expected = std::make_shared<GenericVariable>(46, Eigen::Vector3d(1.0, 2.0, 3.0));
         expected->set_constant(true);
 
-        GenericBetweenFactor factor(46, a.get(), b.get(), expected.get());
+        GenericBetweenFactor factor(46, a, b, expected);
 
         std::vector<Eigen::MatrixXd> J;
         factor.compute_jacobians(J);
@@ -649,7 +649,7 @@ TEST_CASE("PosePositionBetweenFactor computes correct residuals and jacobians")
     // --------------------------
     SECTION("Residual is zero when measurement matches")
     {
-        PosePositionBetweenFactor factor(100, pose_a.get(), pose_b.get(), measured.get(), 1.0);
+        PosePositionBetweenFactor factor(100, pose_a, pose_b, measured, 1.0);
         Eigen::VectorXd residual = factor.compute_residual();
         REQUIRE(is_approx_equal(residual, Eigen::Vector3d::Zero()));
     }
@@ -664,7 +664,7 @@ TEST_CASE("PosePositionBetweenFactor computes correct residuals and jacobians")
         // Perturb pose B
         pose_b->set_pos_W(Eigen::Vector3d(2, 1, 4)); // actual delta is (2,1,4)
 
-        PosePositionBetweenFactor factor(101, pose_a.get(), pose_b.get(), measured2.get(), 1.0);
+        PosePositionBetweenFactor factor(101, pose_a, pose_b, measured2, 1.0);
         Eigen::VectorXd residual = factor.compute_residual();
 
         Eigen::Vector3d expected_residual = Eigen::Vector3d(2, 1, 4) - measured_vec2; // (1,-1,1)
@@ -674,7 +674,7 @@ TEST_CASE("PosePositionBetweenFactor computes correct residuals and jacobians")
     // --------------------------
     SECTION("Jacobian structure and sign are correct")
     {
-        PosePositionBetweenFactor factor(102, pose_a.get(), pose_b.get(), measured.get(), 1.0);
+        PosePositionBetweenFactor factor(102, pose_a, pose_b, measured, 1.0);
 
         std::vector<Eigen::MatrixXd> J;
         factor.compute_jacobians(J);
@@ -699,7 +699,7 @@ TEST_CASE("PosePositionBetweenFactor computes correct residuals and jacobians")
     SECTION("Jacobian respects constant variables")
     {
         pose_a->set_constant(true);
-        PosePositionBetweenFactor factor(103, pose_a.get(), pose_b.get(), measured.get(), 1.0);
+        PosePositionBetweenFactor factor(103, pose_a, pose_b, measured, 1.0);
 
         std::vector<Eigen::MatrixXd> J;
         factor.compute_jacobians(J);
@@ -715,7 +715,7 @@ TEST_CASE("PosePositionBetweenFactor computes correct residuals and jacobians")
     SECTION("Residual and Jacobians respect sigma weight")
     {
         double sigma = 2.0;
-        PosePositionBetweenFactor factor(104, pose_a.get(), pose_b.get(), measured.get(), sigma);
+        PosePositionBetweenFactor factor(104, pose_a, pose_b, measured, sigma);
 
         Eigen::VectorXd residual = factor.compute_residual();
         double expected_scale = 1.0 / sigma;
@@ -747,7 +747,7 @@ TEST_CASE("PosePositionPriorFactor: comprehensive behavior tests", "[prior][posi
         Eigen::Vector3d pos_prior(1.0, 2.0, 0.0);
         double sigma = 0.2;
 
-        PosePositionPriorFactor factor(0, pose.get(), pos_prior, sigma);
+        PosePositionPriorFactor factor(0, pose, pos_prior, sigma);
 
         // Check residual
         Eigen::VectorXd residual = factor.compute_residual();
@@ -776,7 +776,7 @@ TEST_CASE("PosePositionPriorFactor: comprehensive behavior tests", "[prior][posi
         pose_init << pos_exact, 0.0, 0.0, 0.0; // position matches exactly
         auto pose = std::make_shared<PoseVariable>(0, pose_init);
 
-        PosePositionPriorFactor factor(0, pose.get(), pos_exact, 1.0);
+        PosePositionPriorFactor factor(0, pose, pos_exact, 1.0);
 
         Eigen::VectorXd residual = factor.compute_residual();
         REQUIRE(is_approx_equal(residual, Eigen::Vector3d::Zero(), precision_tol));
@@ -794,7 +794,7 @@ TEST_CASE("PosePositionPriorFactor: comprehensive behavior tests", "[prior][posi
         std::vector<double> sigma_values = {0.1, 1.0, 2.0, 5.0};
 
         for (double sigma : sigma_values) {
-            PosePositionPriorFactor factor(0, pose.get(), pos_prior, sigma);
+            PosePositionPriorFactor factor(0, pose, pos_prior, sigma);
 
             Eigen::VectorXd residual = factor.compute_residual();
             double expected_scale = 1.0 / sigma;
@@ -820,7 +820,7 @@ TEST_CASE("PosePositionPriorFactor: comprehensive behavior tests", "[prior][posi
         pose->set_constant(true);
 
         Eigen::Vector3d pos_prior(0.0, 0.0, 0.0);
-        PosePositionPriorFactor factor(0, pose.get(), pos_prior, 1.0);
+        PosePositionPriorFactor factor(0, pose, pos_prior, 1.0);
 
         // Residual should still be computed
         Eigen::VectorXd residual = factor.compute_residual();
@@ -845,7 +845,7 @@ TEST_CASE("PosePositionPriorFactor: analytical vs numerical Jacobians", "[prior]
     Eigen::Vector3d pos_prior(1.0, 0.0, 1.0);
     double sigma = 0.5;
 
-    auto factor = std::make_shared<PosePositionPriorFactor>(0, pose.get(), pos_prior, sigma);
+    auto factor = std::make_shared<PosePositionPriorFactor>(0, pose, pos_prior, sigma);
 
     std::vector<Eigen::MatrixXd> J_analytic;
     std::vector<Eigen::MatrixXd> J_numeric;
@@ -876,7 +876,7 @@ TEST_CASE("PoseOrientationPriorFactor: analytical vs numerical Jacobians", "[pri
     Eigen::Matrix3d dcm_prior = ExpMapSO3(rot_prior);
     double sigma = 0.3;
 
-    auto factor = std::make_shared<PoseOrientationPriorFactor>(0, pose.get(), dcm_prior, sigma);
+    auto factor = std::make_shared<PoseOrientationPriorFactor>(0, pose, dcm_prior, sigma);
 
     std::vector<Eigen::MatrixXd> J_analytic;
     std::vector<Eigen::MatrixXd> J_numeric;
@@ -929,7 +929,7 @@ TEST_CASE("BearingProjectionFactor2D: Basic functionality and residual computati
 
     SECTION("Perfect measurement should give near-zero residual")
     {
-        auto factor = std::make_shared<BearingProjectionFactor2D>(0, pose.get(), landmark.get(), bearing_k, 1.0);
+        auto factor = std::make_shared<BearingProjectionFactor2D>(0, pose, landmark, bearing_k, 1.0);
 
         Eigen::VectorXd residual = factor->compute_residual();
         REQUIRE(residual.size() == 2);
@@ -940,7 +940,7 @@ TEST_CASE("BearingProjectionFactor2D: Basic functionality and residual computati
     {
         // Introduce bearing error
         Eigen::Vector3d wrong_bearing(0.0, 0.0, 1.0); // straight ahead instead of angled
-        auto factor = std::make_shared<BearingProjectionFactor2D>(0, pose.get(), landmark.get(), wrong_bearing, 1.0);
+        auto factor = std::make_shared<BearingProjectionFactor2D>(0, pose, landmark, wrong_bearing, 1.0);
 
         Eigen::VectorXd residual = factor->compute_residual();
         REQUIRE(residual.size() == 2);
@@ -951,19 +951,19 @@ TEST_CASE("BearingProjectionFactor2D: Basic functionality and residual computati
     {
         double sigma = 0.5;
         double expected_weight = 1.0 / sigma;
-        auto factor = std::make_shared<BearingProjectionFactor2D>(0, pose.get(), landmark.get(), bearing_k, sigma);
+        auto factor = std::make_shared<BearingProjectionFactor2D>(0, pose, landmark, bearing_k, sigma);
 
         REQUIRE(std::abs(std::get<double>(factor->noise_weight()) - expected_weight) < precision_tol);
 
         // Residual should be scaled by weight
         Eigen::Vector3d wrong_bearing(0.0, 0.0, 1.0);
         auto factor_wrong =
-            std::make_shared<BearingProjectionFactor2D>(0, pose.get(), landmark.get(), wrong_bearing, sigma);
+            std::make_shared<BearingProjectionFactor2D>(0, pose, landmark, wrong_bearing, sigma);
         Eigen::VectorXd weighted_residual = factor_wrong->compute_residual();
 
         // Compare with unit weight version
         auto factor_unit =
-            std::make_shared<BearingProjectionFactor2D>(0, pose.get(), landmark.get(), wrong_bearing, 1.0);
+            std::make_shared<BearingProjectionFactor2D>(0, pose, landmark, wrong_bearing, 1.0);
         Eigen::VectorXd unit_residual = factor_unit->compute_residual();
 
         Eigen::VectorXd expected_weighted = expected_weight * unit_residual;
@@ -986,7 +986,7 @@ TEST_CASE("BearingProjectionFactor2D: Jacobian accuracy against numerical differ
     Eigen::Vector3d bearing_k(0.3, 0.4, 0.8);
     bearing_k.normalize();
 
-    auto factor = std::make_shared<BearingProjectionFactor2D>(0, pose.get(), landmark.get(), bearing_k, 1.0);
+    auto factor = std::make_shared<BearingProjectionFactor2D>(0, pose, landmark, bearing_k, 1.0);
 
     SECTION("Analytic vs numerical Jacobians should match")
     {
@@ -1072,7 +1072,7 @@ TEST_CASE("BearingProjectionFactor2D: Edge case handling for small alpha", "[bea
         Eigen::Vector3d bearing_k(0.0, 0.0, 1.0);
 
         double eps = 1e-6;
-        auto factor = std::make_shared<BearingProjectionFactor2D>(0, pose.get(), landmark.get(), bearing_k, 1.0, eps);
+        auto factor = std::make_shared<BearingProjectionFactor2D>(0, pose, landmark, bearing_k, 1.0, eps);
 
         // Should return large residual and not crash
         Eigen::VectorXd residual = factor->compute_residual();
@@ -1096,7 +1096,7 @@ TEST_CASE("BearingProjectionFactor2D: Edge case handling for small alpha", "[bea
         Eigen::Vector3d bearing_k(0.0, 0.0, 1.0);
 
         double eps = 1e-6;
-        auto factor = std::make_shared<BearingProjectionFactor2D>(0, pose.get(), landmark.get(), bearing_k, 1.0, eps);
+        auto factor = std::make_shared<BearingProjectionFactor2D>(0, pose, landmark, bearing_k, 1.0, eps);
 
         // Should handle gracefully
         Eigen::VectorXd residual = factor->compute_residual();
@@ -1132,7 +1132,7 @@ TEST_CASE("BearingProjectionFactor2D: Integration test with optimization converg
     bearing_C_true.normalize();
 
     // Create factor with this "perfect" measurement
-    auto factor = std::make_shared<BearingProjectionFactor2D>(0, pose.get(), landmark.get(), bearing_C_true, 0.1);
+    auto factor = std::make_shared<BearingProjectionFactor2D>(0, pose, landmark, bearing_C_true, 0.1);
 
     SECTION("Single iteration should reduce residual")
     {
@@ -1198,7 +1198,7 @@ TEST_CASE("LinearVelocityFactor: residual computation", "[linear_velocity]")
     auto vel_var = std::make_shared<GenericVariable>(2, Eigen::Vector3d(0.5, 1.0, 1.5)); // wrong velocity
 
     double dt = 2.0;
-    LinearVelocityFactor factor(0, var1.get(), var2.get(), vel_var.get(), dt, 1.0);
+    LinearVelocityFactor factor(0, var1, var2, vel_var, dt, 1.0);
 
     Eigen::VectorXd residual = factor.compute_residual();
     // residual = (var2 - var1) - vel*dt = (2,4,6) - (1,2,3) = (1,2,3)
@@ -1212,7 +1212,7 @@ TEST_CASE("LinearVelocityFactor: sigma/weight behavior", "[linear_velocity]")
     auto vel_var = std::make_shared<GenericVariable>(2, Eigen::Vector3d(0, 0, 0));
 
     double sigma = 0.5; // weight = 2.0
-    LinearVelocityFactor factor(0, var1.get(), var2.get(), vel_var.get(), 1.0, sigma);
+    LinearVelocityFactor factor(0, var1, var2, vel_var, 1.0, sigma);
 
     Eigen::VectorXd residual = factor.compute_residual();
     REQUIRE(is_approx_equal(residual, 2.0 * Eigen::Vector3d(1, 1, 1), precision_tol));
@@ -1225,7 +1225,7 @@ TEST_CASE("LinearVelocityFactor: Jacobian structure", "[linear_velocity]")
     auto vel_var = std::make_shared<GenericVariable>(2, Eigen::Vector3d(1, 1, 1));
 
     double dt = 2.0;
-    LinearVelocityFactor factor(0, var1.get(), var2.get(), vel_var.get(), dt, 1.0);
+    LinearVelocityFactor factor(0, var1, var2, vel_var, dt, 1.0);
 
     std::vector<Eigen::MatrixXd> jacobians;
     factor.compute_jacobians(jacobians);
@@ -1242,7 +1242,7 @@ TEST_CASE("LinearVelocityFactor: analytical vs numerical Jacobians", "[linear_ve
     auto var2 = std::make_shared<GenericVariable>(1, Eigen::Vector3d(2.5, 3.5, 4.5));
     auto vel_var = std::make_shared<GenericVariable>(2, Eigen::Vector3d(1.2, 1.8, 2.1));
 
-    auto factor = std::make_shared<LinearVelocityFactor>(0, var1.get(), var2.get(), vel_var.get(), 2.5, 0.3);
+    auto factor = std::make_shared<LinearVelocityFactor>(0, var1, var2, vel_var, 2.5, 0.3);
 
     std::vector<Eigen::MatrixXd> J_analytic, J_numeric;
     factor->compute_jacobians(J_analytic);
@@ -1268,7 +1268,7 @@ TEST_CASE("LinearVelocityFactor: initial_index constrains subset of state", "[li
     int initial_index = 0;
 
     auto factor =
-        std::make_shared<LinearVelocityFactor>(0, var1.get(), var2.get(), vel_var.get(), dt, 1.0, initial_index);
+        std::make_shared<LinearVelocityFactor>(0, var1, var2, vel_var, dt, 1.0, initial_index);
 
     Eigen::VectorXd residual = factor->compute_residual();
     REQUIRE(residual.size() == 3);
@@ -1294,7 +1294,7 @@ TEST_CASE("PlaneFactor: dimensions and residual", "[plane][factor]")
     auto point = std::make_shared<PositionVariable>(0, point_pos);
 
     double sigma = 0.5;
-    PlaneFactor factor(0, point.get(), plane.get(), sigma);
+    PlaneFactor factor(0, point, plane, sigma);
 
     SECTION("Residual dimension is correct")
     {
@@ -1325,7 +1325,7 @@ TEST_CASE("PlaneFactor: dimensions and residual", "[plane][factor]")
     {
         // Point at (3, 4, 5) should be on the z = 5 plane
         auto point_on_plane = std::make_shared<PositionVariable>(2, Eigen::Vector3d(3.0, 4.0, 5.0));
-        PlaneFactor factor_zero(1, point_on_plane.get(), plane.get(), sigma);
+        PlaneFactor factor_zero(1, point_on_plane, plane, sigma);
 
         Eigen::VectorXd residual = factor_zero.compute_residual();
         REQUIRE(std::abs(residual(0)) < precision_tol);
@@ -1345,7 +1345,7 @@ TEST_CASE("PlaneFactor: analytical Jacobian matches numerical", "[plane][factor]
         auto point = std::make_shared<PositionVariable>(0, Eigen::Vector3d(1.0, 2.0, 3.0));
 
         double sigma = 1.0;
-        auto factor = std::make_shared<PlaneFactor>(0, point.get(), plane.get(), sigma);
+        auto factor = std::make_shared<PlaneFactor>(0, point, plane, sigma);
 
         std::vector<Eigen::MatrixXd> J_analytic;
         std::vector<Eigen::MatrixXd> J_numeric;
@@ -1373,7 +1373,7 @@ TEST_CASE("PlaneFactor: analytical Jacobian matches numerical", "[plane][factor]
         auto point = std::make_shared<PositionVariable>(0, Eigen::Vector3d(2.0, -1.0, 3.5));
 
         double sigma = 0.2;
-        auto factor = std::make_shared<PlaneFactor>(0, point.get(), plane.get(), sigma);
+        auto factor = std::make_shared<PlaneFactor>(0, point, plane, sigma);
 
         std::vector<Eigen::MatrixXd> J_analytic;
         std::vector<Eigen::MatrixXd> J_numeric;
@@ -1398,7 +1398,7 @@ TEST_CASE("PlaneFactor: analytical Jacobian matches numerical", "[plane][factor]
         auto point = std::make_shared<GenericVariable>(0, Eigen::Vector3d(5.0, -2.0, 1.0));
 
         double sigma = 0.5;
-        auto factor = std::make_shared<PlaneFactor>(0, point.get(), plane.get(), sigma);
+        auto factor = std::make_shared<PlaneFactor>(0, point, plane, sigma);
 
         std::vector<Eigen::MatrixXd> J_analytic;
         std::vector<Eigen::MatrixXd> J_numeric;
@@ -1432,7 +1432,7 @@ TEST_CASE("PlaneFactor with distance scaling: analytical Jacobian matches numeri
         double dist_scaling_r0 = 5.0;                   // scaling distance
         Eigen::Vector3d dist_scaling_p0(0.0, 0.0, 0.0); // scaling origin
 
-        auto factor = std::make_shared<PlaneFactor>(0, point.get(), plane.get(), sigma, do_distance_scaling,
+        auto factor = std::make_shared<PlaneFactor>(0, point, plane, sigma, do_distance_scaling,
                                                     dist_scaling_r0, dist_scaling_p0);
 
         std::vector<Eigen::MatrixXd> J_analytic;
@@ -1465,7 +1465,7 @@ TEST_CASE("PlaneFactor with distance scaling: analytical Jacobian matches numeri
         double dist_scaling_r0 = 10.0;
         Eigen::Vector3d dist_scaling_p0(2.0, 1.0, 3.0); // non-zero scaling origin
 
-        auto factor = std::make_shared<PlaneFactor>(0, point.get(), plane.get(), sigma, do_distance_scaling,
+        auto factor = std::make_shared<PlaneFactor>(0, point, plane, sigma, do_distance_scaling,
                                                     dist_scaling_r0, dist_scaling_p0);
 
         std::vector<Eigen::MatrixXd> J_analytic;
@@ -1496,10 +1496,10 @@ TEST_CASE("PlaneFactor with distance scaling: analytical Jacobian matches numeri
 
         // Test with distance scaling
         auto factor_scaled =
-            std::make_shared<PlaneFactor>(0, point.get(), plane.get(), sigma, true, dist_scaling_r0, dist_scaling_p0);
+            std::make_shared<PlaneFactor>(0, point, plane, sigma, true, dist_scaling_r0, dist_scaling_p0);
 
         // Test without distance scaling
-        auto factor_unscaled = std::make_shared<PlaneFactor>(1, point.get(), plane.get(), sigma);
+        auto factor_unscaled = std::make_shared<PlaneFactor>(1, point, plane, sigma);
 
         Eigen::VectorXd res_scaled = factor_scaled->compute_residual();
         Eigen::VectorXd res_unscaled = factor_unscaled->compute_residual();
@@ -1522,9 +1522,9 @@ TEST_CASE("PlaneFactor with distance scaling: analytical Jacobian matches numeri
         double sigma = 1.0;
         double dist_scaling_r0 = 4.0;
         Eigen::Vector3d dist_scaling_p0(0.0, 0.0, 5.0);
-        auto scaled = std::make_shared<PlaneFactor>(0, point.get(), plane.get(), sigma, true, dist_scaling_r0,
+        auto scaled = std::make_shared<PlaneFactor>(0, point, plane, sigma, true, dist_scaling_r0,
                                                     dist_scaling_p0);
-        auto unscaled = std::make_shared<PlaneFactor>(1, point.get(), plane.get(), sigma);
+        auto unscaled = std::make_shared<PlaneFactor>(1, point, plane, sigma);
 
         // Residual: (n^T * p + d) / scale = 3 / 1.75
         REQUIRE(std::abs(unscaled->compute_residual()(0) - 3.0) < precision_tol);
@@ -1550,7 +1550,7 @@ TEST_CASE("PlanePriorFactor: dimensions and residual", "[plane][prior][factor]")
     double normal_sigma = 0.1;
     double distance_sigma = 0.5;
 
-    PlanePriorFactor factor(0, plane.get(), prior_normal, prior_distance, normal_sigma, distance_sigma);
+    PlanePriorFactor factor(0, plane, prior_normal, prior_distance, normal_sigma, distance_sigma);
 
     SECTION("Residual dimension is correct")
     {
@@ -1570,7 +1570,7 @@ TEST_CASE("PlanePriorFactor: dimensions and residual", "[plane][prior][factor]")
     SECTION("Zero residual when plane matches prior")
     {
         auto plane_at_prior = std::make_shared<PlaneVariable>(2, prior_normal, prior_distance);
-        PlanePriorFactor factor_zero(1, plane_at_prior.get(), prior_normal, prior_distance, normal_sigma,
+        PlanePriorFactor factor_zero(1, plane_at_prior, prior_normal, prior_distance, normal_sigma,
                                      distance_sigma);
 
         Eigen::VectorXd residual = factor_zero.compute_residual();
@@ -1581,7 +1581,7 @@ TEST_CASE("PlanePriorFactor: dimensions and residual", "[plane][prior][factor]")
     {
         // Plane with correct normal but wrong distance
         auto plane_dist_only = std::make_shared<PlaneVariable>(3, prior_normal, -4.0);
-        PlanePriorFactor factor_dist(2, plane_dist_only.get(), prior_normal, prior_distance, normal_sigma,
+        PlanePriorFactor factor_dist(2, plane_dist_only, prior_normal, prior_distance, normal_sigma,
                                      distance_sigma);
 
         Eigen::VectorXd residual = factor_dist.compute_residual();
@@ -1596,7 +1596,7 @@ TEST_CASE("PlanePriorFactor: dimensions and residual", "[plane][prior][factor]")
     SECTION("Antipodal normal has non-zero residual")
     {
         auto plane_flipped = std::make_shared<PlaneVariable>(4, -prior_normal, prior_distance);
-        PlanePriorFactor factor_flipped(3, plane_flipped.get(), prior_normal, prior_distance, normal_sigma,
+        PlanePriorFactor factor_flipped(3, plane_flipped, prior_normal, prior_distance, normal_sigma,
                                         distance_sigma);
 
         Eigen::VectorXd residual = factor_flipped.compute_residual();
@@ -1615,7 +1615,7 @@ TEST_CASE("PlanePriorFactor: analytical Jacobian matches numerical", "[plane][pr
         Eigen::Vector3d prior_normal(0.1, 0.0, 1.0);
         double prior_distance = -1.0;
 
-        auto factor = std::make_shared<PlanePriorFactor>(0, plane.get(), prior_normal, prior_distance, 0.1, 0.5);
+        auto factor = std::make_shared<PlanePriorFactor>(0, plane, prior_normal, prior_distance, 0.1, 0.5);
 
         std::vector<Eigen::MatrixXd> J_analytic;
         std::vector<Eigen::MatrixXd> J_numeric;
@@ -1637,7 +1637,7 @@ TEST_CASE("PlanePriorFactor: analytical Jacobian matches numerical", "[plane][pr
         double normal_sigma = 0.05;
         double distance_sigma = 1.0;
 
-        auto factor = std::make_shared<PlanePriorFactor>(0, plane.get(), prior_normal, prior_distance, normal_sigma,
+        auto factor = std::make_shared<PlanePriorFactor>(0, plane, prior_normal, prior_distance, normal_sigma,
                                                          distance_sigma);
 
         std::vector<Eigen::MatrixXd> J_analytic;
@@ -1672,7 +1672,7 @@ TEST_CASE("BearingObservationFactor2D: analytical Jacobian matches numerical", "
         double sigma = 0.1;
 
         auto factor =
-            std::make_shared<BearingObservationFactor2D>(0, pose.get(), landmark.get(), bearing_angle_obs, sigma);
+            std::make_shared<BearingObservationFactor2D>(0, pose, landmark, bearing_angle_obs, sigma);
 
         std::vector<Eigen::MatrixXd> J_analytic;
         std::vector<Eigen::MatrixXd> J_numeric;
@@ -1712,7 +1712,7 @@ TEST_CASE("BearingObservationFactor2D: analytical Jacobian matches numerical", "
         double sigma = 0.05;
 
         auto factor =
-            std::make_shared<BearingObservationFactor2D>(0, pose.get(), landmark.get(), bearing_angle_obs, sigma);
+            std::make_shared<BearingObservationFactor2D>(0, pose, landmark, bearing_angle_obs, sigma);
 
         std::vector<Eigen::MatrixXd> J_analytic;
         std::vector<Eigen::MatrixXd> J_numeric;
@@ -1752,7 +1752,7 @@ TEST_CASE("BearingObservationFactor2D: analytical Jacobian matches numerical", "
         double sigma = 0.2;
 
         auto factor =
-            std::make_shared<BearingObservationFactor2D>(0, pose.get(), landmark.get(), bearing_angle_obs, sigma);
+            std::make_shared<BearingObservationFactor2D>(0, pose, landmark, bearing_angle_obs, sigma);
 
         std::vector<Eigen::MatrixXd> J_analytic;
         std::vector<Eigen::MatrixXd> J_numeric;
@@ -1788,7 +1788,7 @@ TEST_CASE("BearingObservationFactor2D: analytical Jacobian matches numerical", "
         double sigma = 0.1;
 
         auto factor =
-            std::make_shared<BearingObservationFactor2D>(0, pose.get(), landmark.get(), bearing_angle_obs, sigma);
+            std::make_shared<BearingObservationFactor2D>(0, pose, landmark, bearing_angle_obs, sigma);
 
         // Compute residual - should be small and wrapped properly
         Eigen::VectorXd residual = factor->compute_residual();
@@ -1828,7 +1828,7 @@ TEST_CASE("Pose2DPriorFactor: analytical Jacobian matches numerical", "[jacobian
         double position_sigma = 0.5;
         double angle_sigma = 0.1;
 
-        auto factor = std::make_shared<Pose2DPriorFactor>(0, pose.get(), pose_prior, position_sigma, angle_sigma);
+        auto factor = std::make_shared<Pose2DPriorFactor>(0, pose, pose_prior, position_sigma, angle_sigma);
 
         std::vector<Eigen::MatrixXd> J_analytic;
         std::vector<Eigen::MatrixXd> J_numeric;
@@ -1860,7 +1860,7 @@ TEST_CASE("Pose2DPriorFactor: analytical Jacobian matches numerical", "[jacobian
         double position_sigma = 0.2;
         double angle_sigma = 0.05;
 
-        auto factor = std::make_shared<Pose2DPriorFactor>(0, pose.get(), pose_prior, position_sigma, angle_sigma);
+        auto factor = std::make_shared<Pose2DPriorFactor>(0, pose, pose_prior, position_sigma, angle_sigma);
 
         std::vector<Eigen::MatrixXd> J_analytic;
         std::vector<Eigen::MatrixXd> J_numeric;
@@ -1887,7 +1887,7 @@ TEST_CASE("Pose2DPriorFactor: analytical Jacobian matches numerical", "[jacobian
         double position_sigma = 1.0;
         double angle_sigma = 0.1;
 
-        auto factor = std::make_shared<Pose2DPriorFactor>(0, pose.get(), pose_prior, position_sigma, angle_sigma);
+        auto factor = std::make_shared<Pose2DPriorFactor>(0, pose, pose_prior, position_sigma, angle_sigma);
 
         // Compute residual
         Eigen::VectorXd residual = factor->compute_residual();
@@ -1930,7 +1930,7 @@ TEST_CASE("Pose2DPriorFactor: analytical Jacobian matches numerical", "[jacobian
         double position_sigma = 0.5;
         double angle_sigma = 0.2;
 
-        auto factor = std::make_shared<Pose2DPriorFactor>(0, pose.get(), pose_prior, position_sigma, angle_sigma);
+        auto factor = std::make_shared<Pose2DPriorFactor>(0, pose, pose_prior, position_sigma, angle_sigma);
 
         // Compute residual
         Eigen::VectorXd residual = factor->compute_residual();
@@ -1973,7 +1973,7 @@ TEST_CASE("Pose2DPriorFactor: analytical Jacobian matches numerical", "[jacobian
         double position_sigma = 1.0;
         double angle_sigma = 0.1;
 
-        auto factor = std::make_shared<Pose2DPriorFactor>(0, pose.get(), pose_prior, position_sigma, angle_sigma);
+        auto factor = std::make_shared<Pose2DPriorFactor>(0, pose, pose_prior, position_sigma, angle_sigma);
 
         // Compute residual
         Eigen::VectorXd residual = factor->compute_residual();
@@ -2018,7 +2018,7 @@ TEST_CASE("Pose2DBetweenFactor: analytical Jacobian matches numerical", "[jacobi
         double position_sigma = 0.1;
         double angle_sigma = 0.05;
 
-        auto factor = std::make_shared<Pose2DBetweenFactor>(0, pose_a.get(), pose_b.get(), measured_var.get(),
+        auto factor = std::make_shared<Pose2DBetweenFactor>(0, pose_a, pose_b, measured_var,
                                                             position_sigma, angle_sigma);
 
         std::vector<Eigen::MatrixXd> J_analytic;
@@ -2057,7 +2057,7 @@ TEST_CASE("Pose2DBetweenFactor: analytical Jacobian matches numerical", "[jacobi
         double position_sigma = 0.2;
         double angle_sigma = 0.1;
 
-        auto factor = std::make_shared<Pose2DBetweenFactor>(0, pose_a.get(), pose_b.get(), measured_var.get(),
+        auto factor = std::make_shared<Pose2DBetweenFactor>(0, pose_a, pose_b, measured_var,
                                                             position_sigma, angle_sigma);
 
         std::vector<Eigen::MatrixXd> J_analytic;
@@ -2091,7 +2091,7 @@ TEST_CASE("Pose2DBetweenFactor: analytical Jacobian matches numerical", "[jacobi
         double position_sigma = 1.0;
         double angle_sigma = 0.1;
 
-        auto factor = std::make_shared<Pose2DBetweenFactor>(0, pose_a.get(), pose_b.get(), measured_var.get(),
+        auto factor = std::make_shared<Pose2DBetweenFactor>(0, pose_a, pose_b, measured_var,
                                                             position_sigma, angle_sigma);
 
         // Compute residual
@@ -2141,7 +2141,7 @@ TEST_CASE("Pose2DBetweenFactor: analytical Jacobian matches numerical", "[jacobi
         double position_sigma = 0.5;
         double angle_sigma = 0.2;
 
-        auto factor = std::make_shared<Pose2DBetweenFactor>(0, pose_a.get(), pose_b.get(), measured_var.get(),
+        auto factor = std::make_shared<Pose2DBetweenFactor>(0, pose_a, pose_b, measured_var,
                                                             position_sigma, angle_sigma);
 
         // Compute residual
@@ -2192,7 +2192,7 @@ TEST_CASE("Pose2DBetweenFactor: analytical Jacobian matches numerical", "[jacobi
         double position_sigma = 0.1;
         double angle_sigma = 0.05;
 
-        auto factor = std::make_shared<Pose2DBetweenFactor>(0, pose_a.get(), pose_b.get(), measured_var.get(),
+        auto factor = std::make_shared<Pose2DBetweenFactor>(0, pose_a, pose_b, measured_var,
                                                             position_sigma, angle_sigma);
 
         // Test Jacobians with respect to all three variables
@@ -2231,7 +2231,7 @@ TEST_CASE("RangeBearingFactor2D: basic functionality", "[range_bearing][2d]")
         double range_sigma = 0.1;
         double bearing_sigma = 0.05;
 
-        auto factor = std::make_shared<RangeBearingFactor2D>(0, pose.get(), landmark.get(), range_obs,
+        auto factor = std::make_shared<RangeBearingFactor2D>(0, pose, landmark, range_obs,
                                                              bearing_angle_obs, range_sigma, bearing_sigma);
 
         // Check residual size
@@ -2262,7 +2262,7 @@ TEST_CASE("RangeBearingFactor2D: basic functionality", "[range_bearing][2d]")
         double bearing_angle_obs = 0.0;
 
         auto factor =
-            std::make_shared<RangeBearingFactor2D>(0, pose.get(), landmark.get(), range_obs, bearing_angle_obs);
+            std::make_shared<RangeBearingFactor2D>(0, pose, landmark, range_obs, bearing_angle_obs);
 
         std::vector<Eigen::MatrixXd> jacobians;
         factor->compute_jacobians(jacobians);
@@ -2294,7 +2294,7 @@ TEST_CASE("RangeBearingFactor2D: analytical Jacobian matches numerical", "[jacob
         double range_sigma = 0.2;
         double bearing_sigma = 0.1;
 
-        auto factor = std::make_shared<RangeBearingFactor2D>(0, pose.get(), landmark.get(), range_obs,
+        auto factor = std::make_shared<RangeBearingFactor2D>(0, pose, landmark, range_obs,
                                                              bearing_angle_obs, range_sigma, bearing_sigma);
 
         std::vector<Eigen::MatrixXd> J_analytic;
@@ -2338,7 +2338,7 @@ TEST_CASE("RangeBearingFactor2D: analytical Jacobian matches numerical", "[jacob
         double bearing_angle_obs = std::atan2(delta_local(1), delta_local(0));
 
         auto factor =
-            std::make_shared<RangeBearingFactor2D>(0, pose.get(), landmark.get(), range_obs, bearing_angle_obs);
+            std::make_shared<RangeBearingFactor2D>(0, pose, landmark, range_obs, bearing_angle_obs);
 
         std::vector<Eigen::MatrixXd> J_analytic;
         std::vector<Eigen::MatrixXd> J_numeric;
@@ -2371,7 +2371,7 @@ TEST_CASE("PosePositionBetweenFactor with local_frame=true: analytical Jacobian 
         auto measured = std::make_shared<GenericVariable>(2, measured_vec);
 
         double sigma = 1.0;
-        auto factor = std::make_shared<PosePositionBetweenFactor>(0, pose_a.get(), pose_b.get(), measured.get(), sigma,
+        auto factor = std::make_shared<PosePositionBetweenFactor>(0, pose_a, pose_b, measured, sigma,
                                                                   true); // local_frame=true
 
         // Residual should be zero when measurement matches
@@ -2414,7 +2414,7 @@ TEST_CASE("PosePositionBetweenFactor with local_frame=true: analytical Jacobian 
         auto measured = std::make_shared<GenericVariable>(2, measured_vec);
 
         double sigma = 1.0;
-        auto factor = std::make_shared<PosePositionBetweenFactor>(0, pose_a.get(), pose_b.get(), measured.get(), sigma,
+        auto factor = std::make_shared<PosePositionBetweenFactor>(0, pose_a, pose_b, measured, sigma,
                                                                   true); // local_frame=true
 
         // Residual should be zero when measurement matches
@@ -2461,7 +2461,7 @@ TEST_CASE("PosePositionBetweenFactor with local_frame=true: analytical Jacobian 
 
         double sigma = 0.3;
         auto factor =
-            std::make_shared<PosePositionBetweenFactor>(0, pose_a.get(), pose_b.get(), measured.get(), sigma, true);
+            std::make_shared<PosePositionBetweenFactor>(0, pose_a, pose_b, measured, sigma, true);
 
         // Residual should be close to zero
         Eigen::VectorXd residual = factor->compute_residual();
@@ -2510,7 +2510,7 @@ TEST_CASE("PosePositionBetweenFactor with local_frame=true: analytical Jacobian 
         auto measured = std::make_shared<GenericVariable>(2, diff_A);
 
         double sigma = 0.5;
-        auto factor = std::make_shared<PosePositionBetweenFactor>(0, pose_a.get(), pose_b.get(), measured.get(), sigma,
+        auto factor = std::make_shared<PosePositionBetweenFactor>(0, pose_a, pose_b, measured, sigma,
                                                                   true); // local_frame=true
 
         // Residual should be close to zero
@@ -2554,7 +2554,7 @@ TEST_CASE("PosePositionBetweenFactor with local_frame=true: analytical Jacobian 
 
         double sigma = 1.0;
         auto factor =
-            std::make_shared<PosePositionBetweenFactor>(0, pose_a.get(), pose_b.get(), measured.get(), sigma, true);
+            std::make_shared<PosePositionBetweenFactor>(0, pose_a, pose_b, measured, sigma, true);
 
         // Verify Jacobians
         std::vector<Eigen::MatrixXd> J_analytic;
@@ -2595,7 +2595,7 @@ TEST_CASE("PosePositionBetweenFactor with local_frame=true: analytical Jacobian 
         auto measured = std::make_shared<GenericVariable>(2, measured_vec);
 
         double sigma = 1.0;
-        auto factor = std::make_shared<PosePositionBetweenFactor>(0, pose_a.get(), pose_b.get(), measured.get(), sigma,
+        auto factor = std::make_shared<PosePositionBetweenFactor>(0, pose_a, pose_b, measured, sigma,
                                                                   false); // local_frame=false
 
         // Residual should be zero
@@ -2640,7 +2640,7 @@ TEST_CASE("Pose2DBetweenFactor with local_frame=true: analytical Jacobian matche
 
         double position_sigma = 1.0;
         double angle_sigma = 0.1;
-        auto factor = std::make_shared<Pose2DBetweenFactor>(0, pose_a.get(), pose_b.get(), measured_var.get(),
+        auto factor = std::make_shared<Pose2DBetweenFactor>(0, pose_a, pose_b, measured_var,
                                                             position_sigma, angle_sigma, true); // local_frame=true
 
         // Residual should be zero when measurement matches
@@ -2687,7 +2687,7 @@ TEST_CASE("Pose2DBetweenFactor with local_frame=true: analytical Jacobian matche
 
         double position_sigma = 1.0;
         double angle_sigma = 0.1;
-        auto factor = std::make_shared<Pose2DBetweenFactor>(0, pose_a.get(), pose_b.get(), measured_var.get(),
+        auto factor = std::make_shared<Pose2DBetweenFactor>(0, pose_a, pose_b, measured_var,
                                                             position_sigma, angle_sigma, true); // local_frame=true
 
         // Residual should be close to zero
@@ -2733,7 +2733,7 @@ TEST_CASE("Pose2DBetweenFactor with local_frame=true: analytical Jacobian matche
 
         double position_sigma = 0.5;
         double angle_sigma = 0.1;
-        auto factor = std::make_shared<Pose2DBetweenFactor>(0, pose_a.get(), pose_b.get(), measured_var.get(),
+        auto factor = std::make_shared<Pose2DBetweenFactor>(0, pose_a, pose_b, measured_var,
                                                             position_sigma, angle_sigma, true); // local_frame=true
 
         // Residual should be close to zero
@@ -2783,7 +2783,7 @@ TEST_CASE("Pose2DBetweenFactor with local_frame=true: analytical Jacobian matche
 
         double position_sigma = 0.2;
         double angle_sigma = 0.05;
-        auto factor = std::make_shared<Pose2DBetweenFactor>(0, pose_a.get(), pose_b.get(), measured_var.get(),
+        auto factor = std::make_shared<Pose2DBetweenFactor>(0, pose_a, pose_b, measured_var,
                                                             position_sigma, angle_sigma, true); // local_frame=true
 
         // Residual should be close to zero
@@ -2830,7 +2830,7 @@ TEST_CASE("Pose2DBetweenFactor with local_frame=true: analytical Jacobian matche
 
         double position_sigma = 0.5;
         double angle_sigma = 0.1;
-        auto factor = std::make_shared<Pose2DBetweenFactor>(0, pose_a.get(), pose_b.get(), measured_var.get(),
+        auto factor = std::make_shared<Pose2DBetweenFactor>(0, pose_a, pose_b, measured_var,
                                                             position_sigma, angle_sigma, true);
 
         // Verify Jacobians
@@ -2876,7 +2876,7 @@ TEST_CASE("Pose2DBetweenFactor with local_frame=true: analytical Jacobian matche
 
         double position_sigma = 1.0;
         double angle_sigma = 0.1;
-        auto factor = std::make_shared<Pose2DBetweenFactor>(0, pose_a.get(), pose_b.get(), measured_var.get(),
+        auto factor = std::make_shared<Pose2DBetweenFactor>(0, pose_a, pose_b, measured_var,
                                                             position_sigma, angle_sigma, false); // local_frame=false
 
         // Residual should be zero
@@ -2912,7 +2912,7 @@ TEST_CASE("CoordinateTransformFactor: dimensions and residual with identity tran
     auto lm_B = std::make_shared<PositionVariable>(4, landmark_pos);
 
     double sigma = 1.0;
-    CoordinateTransformFactor factor(0, transform_AB.get(), lm_A.get(), lm_B.get(), sigma);
+    CoordinateTransformFactor factor(0, transform_AB, lm_A, lm_B, sigma);
 
     SECTION("Residual dimension is correct")
     {
@@ -2970,7 +2970,7 @@ TEST_CASE("CoordinateTransformFactor: non-trivial transform")
     auto lm_A = std::make_shared<PositionVariable>(3, lm_A_expected);
 
     double sigma = 0.5;
-    CoordinateTransformFactor factor(0, transform_AB.get(), lm_A.get(), lm_B.get(), sigma);
+    CoordinateTransformFactor factor(0, transform_AB, lm_A, lm_B, sigma);
 
     SECTION("Residual is zero when transform is satisfied")
     {
@@ -3031,28 +3031,28 @@ TEST_CASE("CoordinateTransformFactor: explicit PositionOnly, RotationOnly, Posit
 
     SECTION("PositionOnly accepts PositionVariable + PoseVariable and 3D GenericVariable")
     {
-        CoordinateTransformFactor f_gps(10, transform_AB.get(),
-                                        gps_A.get(), pose_B.get(), 0.5, CoordinateTransformType::PositionOnly);
+        CoordinateTransformFactor f_gps(10, transform_AB,
+                                        gps_A, pose_B, 0.5, CoordinateTransformType::PositionOnly);
         REQUIRE(f_gps.residual_size() == 3);
         REQUIRE(f_gps.transform_type() == CoordinateTransformType::PositionOnly);
         REQUIRE(f_gps.type() == FactorType::coordinate_transform);
         check_jacobians(f_gps);
 
-        CoordinateTransformFactor f_gen(11, transform_AB.get(),
-                                        pose_A.get(), gen_B.get(), 0.75, CoordinateTransformType::PositionOnly);
+        CoordinateTransformFactor f_gen(11, transform_AB,
+                                        pose_A, gen_B, 0.75, CoordinateTransformType::PositionOnly);
         REQUIRE(f_gen.residual_size() == 3);
         check_jacobians(f_gen);
     }
 
     SECTION("RotationOnly accepts RotationVariable or SimilarityTransformVariable with PoseVariable")
     {
-        CoordinateTransformFactor f_rot(12, rot_AB.get(), rot_A.get(), pose_B.get(), 0.25);
+        CoordinateTransformFactor f_rot(12, rot_AB, rot_A, pose_B, 0.25);
         REQUIRE(f_rot.residual_size() == 3);
         REQUIRE(f_rot.transform_type() == CoordinateTransformType::RotationOnly);
         REQUIRE(f_rot.variables().size() == 3);
         check_jacobians(f_rot);
 
-        CoordinateTransformFactor f_sim_rot(120, transform_AB.get(), pose_A.get(), pose_B.get(),
+        CoordinateTransformFactor f_sim_rot(120, transform_AB, pose_A, pose_B,
                                             0.25, CoordinateTransformType::RotationOnly);
         REQUIRE(f_sim_rot.residual_size() == 3);
         check_jacobians(f_sim_rot);
@@ -3060,8 +3060,8 @@ TEST_CASE("CoordinateTransformFactor: explicit PositionOnly, RotationOnly, Posit
 
     SECTION("PositionAndRotation transforms full PoseVariable with separate position and angle sigmas")
     {
-        CoordinateTransformFactor f_full(13, transform_AB.get(),
-                                         pose_A.get(), pose_B.get(), 0.5,
+        CoordinateTransformFactor f_full(13, transform_AB,
+                                         pose_A, pose_B, 0.5,
                                          CoordinateTransformType::PositionAndRotation, 0.2);
         REQUIRE(f_full.residual_size() == 6);
         REQUIRE(f_full.transform_type() == CoordinateTransformType::PositionAndRotation);
@@ -3071,15 +3071,15 @@ TEST_CASE("CoordinateTransformFactor: explicit PositionOnly, RotationOnly, Posit
     SECTION("Invalid variable combinations throw std::invalid_argument")
     {
         REQUIRE_THROWS_AS(
-            CoordinateTransformFactor(14, transform_AB.get(),
-                                      pose_A.get(), bad_gen.get(), 0.5, CoordinateTransformType::PositionOnly),
+            CoordinateTransformFactor(14, transform_AB,
+                                      pose_A, bad_gen, 0.5, CoordinateTransformType::PositionOnly),
             std::invalid_argument);
         REQUIRE_THROWS_AS(
-            CoordinateTransformFactor(15, rot_AB.get(), gps_A.get(), pose_B.get(), 0.5),
+            CoordinateTransformFactor(15, rot_AB, gps_A, pose_B, 0.5),
             std::invalid_argument);
         REQUIRE_THROWS_AS(
-            CoordinateTransformFactor(16, transform_AB.get(),
-                                      gps_A.get(), pose_B.get(), 0.5, CoordinateTransformType::PositionAndRotation, 0.2),
+            CoordinateTransformFactor(16, transform_AB,
+                                      gps_A, pose_B, 0.5, CoordinateTransformType::PositionAndRotation, 0.2),
             std::invalid_argument);
     }
 }
@@ -3099,14 +3099,14 @@ TEST_CASE("TrapezoidalIntegrationFactor: residual, Jacobians, and PoseVariable s
     auto vel1 = std::make_shared<GenericVariable>(2, v1);
     auto vel2 = std::make_shared<GenericVariable>(3, v2);
 
-    TrapezoidalIntegrationFactor exact_factor(10, pos1.get(), pos2.get(), vel1.get(), vel2.get(), dt, 0.25);
+    TrapezoidalIntegrationFactor exact_factor(10, pos1, pos2, vel1, vel2, dt, 0.25);
     REQUIRE(exact_factor.compute_residual().norm() < 1e-12);
 
     // Non-zero residual on 6D PoseVariable with initial_index = 0
     auto pose1 = std::make_shared<PoseVariable>(4, p1, ExpMapSO3(Eigen::Vector3d(0.2, -0.3, 0.4)));
     auto pose2 = std::make_shared<PoseVariable>(5, p2 + Eigen::Vector3d(0.3, -0.2, 0.5),
                                                 ExpMapSO3(Eigen::Vector3d(-0.1, 0.5, -0.2)));
-    TrapezoidalIntegrationFactor pose_factor(11, pose1.get(), pose2.get(), vel1.get(), vel2.get(), dt, 0.3, 0);
+    TrapezoidalIntegrationFactor pose_factor(11, pose1, pose2, vel1, vel2, dt, 0.3, 0);
 
     std::vector<Eigen::MatrixXd> J_analytic, J_numeric;
     pose_factor.compute_jacobians(J_analytic);
@@ -3121,13 +3121,13 @@ TEST_CASE("TrapezoidalIntegrationFactor: residual, Jacobians, and PoseVariable s
     REQUIRE(J_analytic[1].block<3, 3>(0, 3).isZero(1e-12));
 
     // Invalid inputs throw
-    REQUIRE_THROWS_AS(TrapezoidalIntegrationFactor(12, pos1.get(), pos1.get(), vel1.get(), vel2.get(), dt, 1.0),
+    REQUIRE_THROWS_AS(TrapezoidalIntegrationFactor(12, pos1, pos1, vel1, vel2, dt, 1.0),
                       std::invalid_argument);
-    REQUIRE_THROWS_AS(TrapezoidalIntegrationFactor(13, pos1.get(), pos2.get(), vel1.get(), vel2.get(), 0.0, 1.0),
+    REQUIRE_THROWS_AS(TrapezoidalIntegrationFactor(13, pos1, pos2, vel1, vel2, 0.0, 1.0),
                       std::invalid_argument);
-    REQUIRE_THROWS_AS(TrapezoidalIntegrationFactor(14, pos1.get(), pos2.get(), vel1.get(), vel2.get(), dt, 0.0),
+    REQUIRE_THROWS_AS(TrapezoidalIntegrationFactor(14, pos1, pos2, vel1, vel2, dt, 0.0),
                       std::invalid_argument);
-    REQUIRE_THROWS_AS(TrapezoidalIntegrationFactor(15, pos1.get(), pos2.get(), vel1.get(), vel2.get(), dt, 1.0, 1),
+    REQUIRE_THROWS_AS(TrapezoidalIntegrationFactor(15, pos1, pos2, vel1, vel2, dt, 1.0, 1),
                       std::invalid_argument);
 }
 
@@ -3140,7 +3140,7 @@ TEST_CASE("LinearDifferenceFactor: analytical vs numerical Jacobians", "[kinemat
 
     // Explicit delta on PoseVariable position slice [0..2]
     Eigen::Vector3d delta(0.5, -0.25, 1.0);
-    LinearDifferenceFactor delta_factor(0, pose1.get(), pose2.get(), delta, 0.4, 0);
+    LinearDifferenceFactor delta_factor(0, pose1, pose2, delta, 0.4, 0);
 
     std::vector<Eigen::MatrixXd> J_analytic, J_numeric;
     delta_factor.compute_jacobians(J_analytic);
@@ -3150,12 +3150,12 @@ TEST_CASE("LinearDifferenceFactor: analytical vs numerical Jacobians", "[kinemat
     }
 
     // Zero-delta smoothness overload
-    LinearDifferenceFactor smooth_factor(1, pose1.get(), pose2.get(), 0.5, 0, 3);
+    LinearDifferenceFactor smooth_factor(1, pose1, pose2, 0.5, 0, 3);
     REQUIRE(is_approx_equal(smooth_factor.compute_residual(),
                             (1.0 / 0.5) * (pose2->pos_W() - pose1->pos_W()), 1e-12));
 
-    REQUIRE_THROWS_AS(LinearDifferenceFactor(2, pose1.get(), pose1.get(), delta, 1.0), std::invalid_argument);
-    REQUIRE_THROWS_AS(LinearDifferenceFactor(3, pose1.get(), pose2.get(), delta, -1.0), std::invalid_argument);
+    REQUIRE_THROWS_AS(LinearDifferenceFactor(2, pose1, pose1, delta, 1.0), std::invalid_argument);
+    REQUIRE_THROWS_AS(LinearDifferenceFactor(3, pose1, pose2, delta, -1.0), std::invalid_argument);
 }
 
 TEST_CASE("OrientationBetweenFactor: PoseVariable and RotationVariable Jacobians", "[kinematics][factor]")
@@ -3171,11 +3171,11 @@ TEST_CASE("OrientationBetweenFactor: PoseVariable and RotationVariable Jacobians
     {
         auto p1 = std::make_shared<PoseVariable>(0, Eigen::Vector3d(1, 2, 3), R1);
         auto p2_exact = std::make_shared<PoseVariable>(1, Eigen::Vector3d(4, 5, 6), R2_exact);
-        OrientationBetweenFactor exact_factor(0, p1.get(), p2_exact.get(), dcm_21_expected, 0.2);
+        OrientationBetweenFactor exact_factor(0, p1, p2_exact, dcm_21_expected, 0.2);
         REQUIRE(exact_factor.compute_residual().norm() < 1e-12);
 
         auto p2 = std::make_shared<PoseVariable>(2, Eigen::Vector3d(4, 5, 6), R2_perturbed);
-        OrientationBetweenFactor factor(1, p1.get(), p2.get(), dcm_21_expected, 0.2);
+        OrientationBetweenFactor factor(1, p1, p2, dcm_21_expected, 0.2);
 
         std::vector<Eigen::MatrixXd> J_analytic, J_numeric;
         factor.compute_jacobians(J_analytic);
@@ -3191,7 +3191,7 @@ TEST_CASE("OrientationBetweenFactor: PoseVariable and RotationVariable Jacobians
     {
         auto r1 = std::make_shared<RotationVariable>(0, R1);
         auto r2 = std::make_shared<RotationVariable>(1, R2_perturbed);
-        OrientationBetweenFactor factor(0, r1.get(), r2.get(), dcm_21_expected, 0.3);
+        OrientationBetweenFactor factor(0, r1, r2, dcm_21_expected, 0.3);
 
         std::vector<Eigen::MatrixXd> J_analytic, J_numeric;
         factor.compute_jacobians(J_analytic);
@@ -3205,7 +3205,7 @@ TEST_CASE("OrientationBetweenFactor: PoseVariable and RotationVariable Jacobians
     {
         auto pos1 = std::make_shared<PositionVariable>(0, Eigen::Vector3d::Zero());
         auto pos2 = std::make_shared<PositionVariable>(1, Eigen::Vector3d::UnitX());
-        REQUIRE_THROWS_AS(OrientationBetweenFactor(0, pos1.get(), pos2.get()), std::invalid_argument);
+        REQUIRE_THROWS_AS(OrientationBetweenFactor(0, pos1, pos2), std::invalid_argument);
     }
 }
 
@@ -3225,8 +3225,8 @@ TEST_CASE("Factor noise model: scalar, diagonal, covariance, and information wei
         const Eigen::Matrix3d cov1 = R1 * Eigen::Vector3d(0.04, 0.25, 1.0).asDiagonal() * R1.transpose();
         const Eigen::Matrix3d cov2 = R2 * Eigen::Vector3d(0.50, 0.09, 0.16).asDiagonal() * R2.transpose();
 
-        auto f1 = graph->emplace_factor<GenericPriorFactor>(x.get(), z1, 1.0);
-        auto f2 = graph->emplace_factor<GenericPriorFactor>(x.get(), z2, 1.0);
+        auto f1 = graph->emplace_factor<GenericPriorFactor>(x, z1, 1.0);
+        auto f2 = graph->emplace_factor<GenericPriorFactor>(x, z2, 1.0);
         f1->set_covariance(cov1);
         f2->set_information(cov2.inverse());
 
@@ -3257,7 +3257,7 @@ TEST_CASE("Factor noise model: scalar, diagonal, covariance, and information wei
 
         opt.prepare_to_estimate_covariances();
         bool cov_valid = false;
-        const Eigen::MatrixXd cov_post = opt.estimate_covariance(x.get(), cov_valid);
+        const Eigen::MatrixXd cov_post = opt.estimate_covariance(x, cov_valid);
         REQUIRE(cov_valid);
         REQUIRE(is_approx_equal(cov_post, cov_post_expected, 1e-8));
     }
@@ -3272,12 +3272,12 @@ TEST_CASE("Factor noise model: scalar, diagonal, covariance, and information wei
         // Rank-2 information matrix: tightly constrains axes 0 and 1, zero info along axis 2
         const Eigen::Matrix3d info_psd = R * Eigen::Vector3d(100.0, 25.0, 0.0).asDiagonal() * R.transpose();
 
-        auto f_psd = graph->emplace_factor<GenericPriorFactor>(x.get(), target, 1.0);
+        auto f_psd = graph->emplace_factor<GenericPriorFactor>(x, target, 1.0);
         f_psd->set_information(info_psd);
 
         // Weak isotropic anchor to make the 3rd direction observable
         const Eigen::Vector3d anchor(4.0, -2.0, 5.0);
-        graph->emplace_factor<GenericPriorFactor>(x.get(), anchor, 1.0);
+        graph->emplace_factor<GenericPriorFactor>(x, anchor, 1.0);
 
         graph->finalize_structure();
         OptimizerSettings settings;
@@ -3296,7 +3296,7 @@ TEST_CASE("Factor noise model: scalar, diagonal, covariance, and information wei
     SECTION("Most recent noise setter overrides previous noise model")
     {
         auto pose = std::make_shared<PoseVariable>(0, Eigen::Vector3d(1.0, 2.0, 3.0), Eigen::Matrix3d::Identity());
-        auto factor = std::make_shared<PosePositionPriorFactor>(0, pose.get(), Eigen::Vector3d::Zero(), 2.0);
+        auto factor = std::make_shared<PosePositionPriorFactor>(0, pose, Eigen::Vector3d::Zero(), 2.0);
         REQUIRE(is_approx_equal(factor->compute_residual(), Eigen::Vector3d(0.5, 1.0, 1.5), 1e-12));
 
         // Override scalar with diagonal sigmas
@@ -3326,7 +3326,7 @@ TEST_CASE("Factor noise model: scalar, diagonal, covariance, and information wei
     SECTION("Invalid noise parameters throw std::invalid_argument")
     {
         auto x = std::make_shared<PositionVariable>(0, Eigen::Vector3d::Zero());
-        auto factor = std::make_shared<GenericPriorFactor>(0, x.get(), Eigen::Vector3d::Zero(), 1.0);
+        auto factor = std::make_shared<GenericPriorFactor>(0, x, Eigen::Vector3d::Zero(), 1.0);
 
         REQUIRE_THROWS_AS(factor->set_sigma(0.0), std::invalid_argument);
         REQUIRE_THROWS_AS(factor->set_sigma(-1.0), std::invalid_argument);
@@ -3361,7 +3361,7 @@ TEST_CASE("PosePriorFactor and PoseBetweenFactor: 6-DOF residuals, Jacobians, an
     {
         const Eigen::Vector3d pos_prior(1.2, -1.7, 2.8);
         const Eigen::Matrix3d dcm_prior = ExpMapSO3(Eigen::Vector3d(0.25, -0.2, 0.32));
-        PosePriorFactor factor(0, pose_a.get(), pos_prior, dcm_prior, 0.5, 0.1);
+        PosePriorFactor factor(0, pose_a, pos_prior, dcm_prior, 0.5, 0.1);
         REQUIRE(factor.residual_size() == 6);
         REQUIRE(factor.type() == FactorType::pose_prior);
         REQUIRE(factor.type_name() == "pose_prior");
@@ -3388,7 +3388,7 @@ TEST_CASE("PosePriorFactor and PoseBetweenFactor: 6-DOF residuals, Jacobians, an
             const Eigen::Matrix3d meas_rot = dcm_a * dcm_b.transpose() * ExpMapSO3(Eigen::Vector3d(0.08, -0.05, 0.06));
             auto between = std::make_shared<PoseVariable>(2, meas_pos, meas_rot);
 
-            PoseBetweenFactor factor(1, pose_a.get(), pose_b.get(), between.get(), 0.3, 0.08, local_frame);
+            PoseBetweenFactor factor(1, pose_a, pose_b, between, 0.3, 0.08, local_frame);
             REQUIRE(factor.residual_size() == 6);
             REQUIRE(factor.type() == FactorType::pose_between);
             REQUIRE(factor.type_name() == "pose_between");

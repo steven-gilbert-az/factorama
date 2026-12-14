@@ -4,8 +4,8 @@
 
 namespace factorama
 {
-    Pose2DBetweenFactor::Pose2DBetweenFactor(int id, Pose2DVariable *pose_a, Pose2DVariable *pose_b,
-                                             Variable *measured_between_variable, double position_sigma,
+    Pose2DBetweenFactor::Pose2DBetweenFactor(int id, std::shared_ptr<Pose2DVariable> pose_a, std::shared_ptr<Pose2DVariable> pose_b,
+                                             std::shared_ptr<Variable> measured_between_variable, double position_sigma,
                                              double angle_sigma, bool local_frame)
         : pose_a_(pose_a)
         , pose_b_(pose_b)

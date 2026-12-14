@@ -5,7 +5,7 @@
 namespace factorama
 {
 
-    LinearDifferenceFactor::LinearDifferenceFactor(int id, Variable *var_1, Variable *var_2,
+    LinearDifferenceFactor::LinearDifferenceFactor(int id, std::shared_ptr<Variable> var_1, std::shared_ptr<Variable> var_2,
                                                    const Eigen::VectorXd& expected_delta,
                                                    double sigma, int initial_index)
         : var_1_(var_1)
@@ -18,7 +18,7 @@ namespace factorama
         validate_and_init(sigma);
     }
 
-    LinearDifferenceFactor::LinearDifferenceFactor(int id, Variable *var_1, Variable *var_2,
+    LinearDifferenceFactor::LinearDifferenceFactor(int id, std::shared_ptr<Variable> var_1, std::shared_ptr<Variable> var_2,
                                                    double sigma, int initial_index, int dim)
         : var_1_(var_1)
         , var_2_(var_2)
@@ -91,7 +91,7 @@ namespace factorama
         }
     }
 
-    std::vector<Variable *> LinearDifferenceFactor::variables()
+    std::vector<std::shared_ptr<Variable>> LinearDifferenceFactor::variables()
     {
         return {var_1_, var_2_};
     }

@@ -5,7 +5,7 @@
 
 namespace factorama
 {
-    BearingObservationFactor2D::BearingObservationFactor2D(int id, Pose2DVariable *pose_var, Variable *landmark_var,
+    BearingObservationFactor2D::BearingObservationFactor2D(int id, std::shared_ptr<Pose2DVariable> pose_var, std::shared_ptr<Variable> landmark_var,
                                                            double bearing_angle_obs, double angle_sigma)
         : pose_var_(pose_var)
         , landmark_var_(landmark_var)

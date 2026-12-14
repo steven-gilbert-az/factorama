@@ -14,5 +14,4 @@
 
 ## Documented Friction (No Committed Action Yet)
 
-- **Raw pointer vs. `std::shared_ptr` ownership mismatch in factor creation**: `FactorGraph::emplace_variable()` returns `std::shared_ptr<T>`, while factor constructors take raw `Variable*` pointers (requiring `.get()` boilerplate at call sites and risking dangling pointers if a variable is removed out from under a factor).
 - **Schur-complement BA solver option**: `SparseOptimizer` currently factorizes the full `(poses + landmarks)` normal matrix with `SimplicialLDLT`. For large landmark maps (1,000+ landmarks), eliminating block-diagonal landmark variables via Schur complement first would substantially speed up bundle adjustment.
