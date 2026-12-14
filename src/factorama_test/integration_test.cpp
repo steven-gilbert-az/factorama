@@ -1455,3 +1455,241 @@ TEST_CASE("Marginalization: nonlinear SE(3) + landmark sliding window and edge c
     REQUIRE(none_prior == nullptr);
     REQUIRE(graph->get_variable(isolated->id()) == nullptr);
 }
+
+TEST_CASE("Marginalization: multi-step sliding-window SLAM filter stays bounded and tracks full-batch",
+          "[marginalization][sliding_window]")
+{
+    // Simulate a 16-keyframe curved 3D corridor flight with a fixed window of 5 keyframes.
+    // Only KF 0 (PosePriorFactor) and KF 0->1 (PoseBetweenFactor) are anchored at startup;
+    // once KF 0 and KF 1 are marginalized out, all global gauge and scale observability is
+    // carried purely by the rolling MarginalizationPriorFactor across 11 consecutive slides.
+    constexpr int num_frames = 16;
+    constexpr int window_size = 5;
+    constexpr double bearing_sigma = 0.002;
+
+    std::mt19937 rng(2026);
+    std::normal_distribution<double> bearing_noise(0.0, bearing_sigma);
+    std::normal_distribution<double> pos_perturb(0.0, 0.12);
+    std::normal_distribution<double> rot_perturb(0.0, 0.02);
+
+    // 1. Ground-truth curved 3D trajectory (moving along +X with smooth Y/Z curvature and yaw/pitch)
+    std::vector<Eigen::Vector3d> gt_pos(num_frames);
+    std::vector<Eigen::Matrix3d> gt_dcm(num_frames);
+    for (int k = 0; k < num_frames; ++k) {
+        const double x = 2.0 * k;
+        const double y = 1.8 * std::sin(0.28 * k);
+        const double z = 0.6 * std::cos(0.22 * k);
+        gt_pos[k] = Eigen::Vector3d(x, y, z);
+        const Eigen::Vector3d rot_vec(0.04 * std::sin(0.3 * k),
+                                      -0.08 * std::cos(0.25 * k),
+                                      0.06 * std::sin(0.2 * k));
+        gt_dcm[k] = ExpMapSO3(rot_vec);
+    }
+
+    // 2. Ground-truth 3D landmarks spread along the corridor (each visible within +-4.5 m in X)
+    struct TrueLandmark {
+        Eigen::Vector3d pos;
+        int first_seen = -1;
+        int last_seen = -1;
+    };
+    std::vector<TrueLandmark> gt_lms;
+    std::uniform_real_distribution<double> rand_y(-5.5, 5.5);
+    std::uniform_real_distribution<double> rand_z(5.0, 12.0);
+    for (int k = 0; k < num_frames; ++k) {
+        for (int j = 0; j < 4; ++j) {
+            TrueLandmark lm;
+            lm.pos = Eigen::Vector3d(2.0 * k + 0.5 * j - 0.5, rand_y(rng), rand_z(rng));
+            gt_lms.push_back(lm);
+        }
+    }
+
+    // Pre-generate identical noisy bearing measurements for both full-batch and sliding-window runs
+    struct Obs {
+        int kf;
+        int lm_idx;
+        Eigen::Vector3d bearing_C;
+    };
+    std::vector<std::vector<Obs>> frame_obs(num_frames);
+    for (size_t j = 0; j < gt_lms.size(); ++j) {
+        for (int k = 0; k < num_frames; ++k) {
+            const Eigen::Vector3d p_C = gt_dcm[k] * (gt_lms[j].pos - gt_pos[k]);
+            if (p_C.z() > 2.0 && std::abs(gt_lms[j].pos.x() - gt_pos[k].x()) <= 4.5) {
+                Eigen::Vector3d b = p_C.normalized();
+                b += Eigen::Vector3d(bearing_noise(rng), bearing_noise(rng), bearing_noise(rng));
+                b.normalize();
+                frame_obs[k].push_back(Obs{k, static_cast<int>(j), b});
+                if (gt_lms[j].first_seen < 0) gt_lms[j].first_seen = k;
+                gt_lms[j].last_seen = k;
+            }
+        }
+    }
+
+    OptimizerSettings settings;
+    settings.method = OptimizerMethod::LevenbergMarquardt;
+    settings.max_num_iterations = 60;
+    settings.step_tolerance = 1e-8;
+    settings.residual_tolerance = 1e-10;
+
+    // --- A) Full-batch reference solve ---
+    auto batch_graph = std::make_shared<FactorGraph>();
+    std::vector<std::shared_ptr<PoseVariable>> batch_poses(num_frames);
+    std::vector<std::shared_ptr<PositionVariable>> batch_lms(gt_lms.size());
+    for (int k = 0; k < num_frames; ++k) {
+        batch_poses[k] = batch_graph->emplace_variable<PoseVariable>(
+            gt_pos[k] + Eigen::Vector3d(pos_perturb(rng), pos_perturb(rng), pos_perturb(rng)),
+            ExpMapSO3(Eigen::Vector3d(rot_perturb(rng), rot_perturb(rng), rot_perturb(rng))) * gt_dcm[k]);
+    }
+    batch_graph->emplace_factor<PosePriorFactor>(batch_poses[0], gt_pos[0], gt_dcm[0], 0.02, 0.005);
+    auto batch_rel01 = batch_graph->emplace_variable<PoseVariable>(
+        gt_pos[1] - gt_pos[0], gt_dcm[0] * gt_dcm[1].transpose());
+    batch_rel01->set_constant(true);
+    batch_graph->emplace_factor<PoseBetweenFactor>(batch_poses[0], batch_poses[1], batch_rel01, 0.02, 0.005, false);
+
+    for (size_t j = 0; j < gt_lms.size(); ++j) {
+        if (gt_lms[j].first_seen >= 0 && gt_lms[j].last_seen > gt_lms[j].first_seen) {
+            batch_lms[j] = batch_graph->emplace_variable<PositionVariable>(
+                gt_lms[j].pos + Eigen::Vector3d(pos_perturb(rng), pos_perturb(rng), pos_perturb(rng)));
+        }
+    }
+    for (int k = 0; k < num_frames; ++k) {
+        for (const auto& obs : frame_obs[k]) {
+            if (batch_lms[obs.lm_idx]) {
+                batch_graph->emplace_factor<BearingObservationFactor>(
+                    batch_poses[k], batch_lms[obs.lm_idx], obs.bearing_C, bearing_sigma);
+            }
+        }
+    }
+    batch_graph->finalize_structure();
+    SparseOptimizer batch_opt;
+    batch_opt.setup(batch_graph, settings);
+    batch_opt.optimize();
+    REQUIRE(batch_opt.current_stats_.status == OptimizerStatus::SUCCESS);
+
+    // --- B) Online sliding-window filter (window_size = 5, 11 consecutive marginalizations) ---
+    auto sw_graph = std::make_shared<FactorGraph>();
+    std::vector<std::pair<int, std::shared_ptr<PoseVariable>>> active_poses;
+    std::unordered_map<int, std::shared_ptr<PositionVariable>> active_lms;
+    std::unordered_map<int, std::vector<Obs>> pending_obs; // observations waiting for 2nd view
+    std::shared_ptr<PoseVariable> sw_rel01;
+    int marginalization_steps = 0;
+    int max_active_vars = 0;
+
+    for (int k = 0; k < num_frames; ++k) {
+        // Initialize new pose from ground truth + perturbation (simulating odometry prediction)
+        auto pose_k = sw_graph->emplace_variable<PoseVariable>(
+            gt_pos[k] + Eigen::Vector3d(pos_perturb(rng), pos_perturb(rng), pos_perturb(rng)),
+            ExpMapSO3(Eigen::Vector3d(rot_perturb(rng), rot_perturb(rng), rot_perturb(rng))) * gt_dcm[k]);
+        active_poses.emplace_back(k, pose_k);
+
+        if (k == 0) {
+            sw_graph->emplace_factor<PosePriorFactor>(pose_k, gt_pos[0], gt_dcm[0], 0.02, 0.005);
+        } else if (k == 1) {
+            sw_rel01 = sw_graph->emplace_variable<PoseVariable>(
+                gt_pos[1] - gt_pos[0], gt_dcm[0] * gt_dcm[1].transpose());
+            sw_rel01->set_constant(true);
+            sw_graph->emplace_factor<PoseBetweenFactor>(
+                active_poses[0].second, pose_k, sw_rel01, 0.02, 0.005, false);
+        }
+
+        // Attach bearing factors for already-active landmarks, or promote pending landmarks on 2nd view
+        for (const auto& obs : frame_obs[k]) {
+            auto lm_it = active_lms.find(obs.lm_idx);
+            if (lm_it != active_lms.end()) {
+                sw_graph->emplace_factor<BearingObservationFactor>(pose_k, lm_it->second, obs.bearing_C, bearing_sigma);
+            } else {
+                auto& pend = pending_obs[obs.lm_idx];
+                pend.push_back(obs);
+                if (pend.size() >= 2) {
+                    // Find earlier active pose for the first pending obs
+                    std::shared_ptr<PoseVariable> first_pose = nullptr;
+                    for (const auto& [pk_idx, pk_var] : active_poses) {
+                        if (pk_idx == pend.front().kf) {
+                            first_pose = pk_var;
+                            break;
+                        }
+                    }
+                    if (first_pose != nullptr) {
+                        auto lm_var = sw_graph->emplace_variable<PositionVariable>(
+                            gt_lms[obs.lm_idx].pos + Eigen::Vector3d(pos_perturb(rng), pos_perturb(rng), pos_perturb(rng)));
+                        active_lms[obs.lm_idx] = lm_var;
+                        sw_graph->emplace_factor<BearingObservationFactor>(
+                            first_pose, lm_var, pend.front().bearing_C, bearing_sigma);
+                        sw_graph->emplace_factor<BearingObservationFactor>(
+                            pose_k, lm_var, obs.bearing_C, bearing_sigma);
+                        pending_obs.erase(obs.lm_idx);
+                    }
+                }
+            }
+        }
+
+        if (k >= 1) {
+            sw_graph->finalize_structure();
+            SparseOptimizer sw_opt;
+            sw_opt.setup(sw_graph, settings);
+            sw_opt.optimize();
+            REQUIRE(sw_opt.current_stats_.status == OptimizerStatus::SUCCESS);
+        }
+
+        // Slide the window whenever we exceed window_size poses
+        if (static_cast<int>(active_poses.size()) > window_size) {
+            const int old_kf = active_poses.front().first;
+            const auto old_pose = active_poses.front().second;
+            active_poses.erase(active_poses.begin());
+
+            std::vector<int> to_marginalize = {old_pose->id()};
+            if (old_kf == 0 && sw_rel01 != nullptr) {
+                to_marginalize.push_back(sw_rel01->id());
+                sw_rel01.reset();
+            }
+
+            // Also marginalize any active landmark that is no longer seen after old_kf
+            std::vector<int> retired_lms;
+            for (const auto& [lm_idx, lm_var] : active_lms) {
+                if (gt_lms[lm_idx].last_seen <= old_kf) {
+                    to_marginalize.push_back(lm_var->id());
+                    retired_lms.push_back(lm_idx);
+                }
+            }
+            for (int lm_idx : retired_lms) {
+                active_lms.erase(lm_idx);
+            }
+
+            auto prior = sw_graph->marginalize_variables(to_marginalize);
+            REQUIRE(prior != nullptr);
+            marginalization_steps++;
+
+            // Verify sliding-window invariants at every step:
+            // 1) At most ONE rolled-up MarginalizationPriorFactor exists
+            int marg_factor_count = 0;
+            for (const auto& f : sw_graph->get_all_factors()) {
+                if (f->type() == FactorType::marginalization_prior) {
+                    marg_factor_count++;
+                }
+            }
+            REQUIRE(marg_factor_count == 1);
+            // 2) Active pose window stays bounded at window_size
+            REQUIRE(static_cast<int>(active_poses.size()) == window_size);
+            max_active_vars = std::max(max_active_vars, sw_graph->num_variables());
+        }
+    }
+
+    REQUIRE(marginalization_steps == num_frames - window_size);
+    // Graph stayed dramatically smaller than the full batch graph
+    REQUIRE(max_active_vars < batch_graph->num_variables());
+
+    // Final window poses (KF 11..15 — well after KF 0 & KF 1 were marginalized out!)
+    // must remain accurately anchored to ground truth and closely track the full-batch solution.
+    for (const auto& [kf_idx, pose_var] : active_poses) {
+        const double gt_pos_err = (pose_var->pos_W() - gt_pos[kf_idx]).norm();
+        const double batch_gt_err = (batch_poses[kf_idx]->pos_W() - gt_pos[kf_idx]).norm();
+        const double gt_rot_err = LogMapSO3(pose_var->dcm_CW() * gt_dcm[kf_idx].transpose()).norm();
+        const double batch_pos_diff = (pose_var->pos_W() - batch_poses[kf_idx]->pos_W()).norm();
+        INFO("KF " << kf_idx << ": sw_gt_err=" << gt_pos_err << "m, batch_gt_err=" << batch_gt_err
+             << "m, sw_vs_batch=" << batch_pos_diff << "m, rot_err=" << gt_rot_err << "rad");
+        // Over a 30 m noisy monocular flight with only a KF0/KF1 anchor, both full-batch and
+        // sliding-window share small natural monocular drift, and sliding-window tracks full-batch closely.
+        REQUIRE(gt_pos_err < 0.25);
+        REQUIRE(gt_rot_err < 0.015);
+        REQUIRE(batch_pos_diff < 0.01);
+    }
+}
