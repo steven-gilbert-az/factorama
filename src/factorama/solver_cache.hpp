@@ -44,8 +44,32 @@ namespace factorama
         Eigen::VectorXd solve(const Eigen::VectorXd& b) const { return solver_.solve(b); }
         Eigen::MatrixXd solve(const Eigen::MatrixXd& b) const { return solver_.solve(b); }
 
+        /**
+         * @brief Return the diagonal factor D from the cached LDL^T factorization
+         *
+         * Eigen's SimplicialLDLT factorizes the normal matrix H as P * H * P^T = L * D * L^T,
+         * where D is the diagonal vector in the permuted ordering.
+         * @return Vector of diagonal entries D_i in the permuted ordering
+         */
         Eigen::VectorXd vectorD() const { return solver_.vectorD(); }
+
+        /**
+         * @brief Return the unit lower-triangular factor L from the cached LDL^T factorization
+         *
+         * Eigen's SimplicialLDLT factorizes the normal matrix H as P * H * P^T = L * D * L^T,
+         * where L is a unit lower-triangular sparse matrix (1s on the diagonal) in the permuted ordering.
+         * @return Unit lower-triangular sparse factor L
+         */
         Eigen::SparseMatrix<double> matrixL() const { return solver_.matrixL(); }
+
+        /**
+         * @brief Return the fill-reducing permutation matrix P from the cached LDL^T factorization
+         *
+         * Eigen's SimplicialLDLT factorizes the normal matrix H as P * H * P^T = L * D * L^T,
+         * where P is the fill-reducing permutation computed by analyzePattern(). For an unpermuted
+         * index r of H, q = permutationP().indices()[r] gives the corresponding permuted index in L and D.
+         * @return Fill-reducing permutation matrix P
+         */
         const Eigen::PermutationMatrix<Eigen::Dynamic, Eigen::Dynamic, int>& permutationP() const
         {
             return solver_.permutationP();
