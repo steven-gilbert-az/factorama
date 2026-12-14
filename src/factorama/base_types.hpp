@@ -24,6 +24,7 @@ namespace factorama
             generic,
             plane,
             pose_2d,
+            similarity_transform,
             custom,
             other,
             num_variable_types
@@ -41,6 +42,7 @@ namespace factorama
             names[generic] = "generic";
             names[plane] = "plane";
             names[pose_2d] = "pose_2d";
+            names[similarity_transform] = "similarity_transform";
             names[custom] = "custom";
             names[other] = "other";
             return names;
@@ -56,7 +58,8 @@ namespace factorama
         static_assert(variable_names[none] != nullptr && variable_names[pose] != nullptr &&
                           variable_names[position] != nullptr && variable_names[inverse_range_landmark] != nullptr &&
                           variable_names[extrinsic_rotation] != nullptr && variable_names[generic] != nullptr &&
-                          variable_names[plane] != nullptr && variable_names[pose_2d] != nullptr,
+                          variable_names[plane] != nullptr && variable_names[pose_2d] != nullptr &&
+                          variable_names[similarity_transform] != nullptr,
                       "VariableType: all variable names must be non-null");
     } // namespace VariableType
 
@@ -86,6 +89,8 @@ namespace factorama
             linear_difference,
             orientation_between,
             trapezoidal_integration,
+            pose_prior,
+            pose_between,
             custom,
             other,
             num_factor_types
@@ -117,6 +122,8 @@ namespace factorama
             names[linear_difference] = "linear_difference";
             names[orientation_between] = "orientation_between";
             names[trapezoidal_integration] = "trapezoidal_integration";
+            names[pose_prior] = "pose_prior";
+            names[pose_between] = "pose_between";
             names[custom] = "custom";
             names[other] = "other";
             return names;
@@ -143,7 +150,9 @@ namespace factorama
                           factor_names[linear_velocity] != nullptr &&
                           factor_names[linear_difference] != nullptr &&
                           factor_names[orientation_between] != nullptr &&
-                          factor_names[trapezoidal_integration] != nullptr,
+                          factor_names[trapezoidal_integration] != nullptr &&
+                          factor_names[pose_prior] != nullptr &&
+                          factor_names[pose_between] != nullptr,
                       "FactorType: all factor names must be non-null");
     } // namespace FactorType
 

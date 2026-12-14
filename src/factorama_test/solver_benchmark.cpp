@@ -226,16 +226,12 @@ namespace
             var_id++, ExpMapSO3(Eigen::Vector3d(noise(0.02), noise(0.02), noise(0.02))));
         graph->add_variable(extrinsic_rotation);
 
-        Eigen::VectorXd translation_init(3);
-        translation_init << origin_A_truth[0] + noise(0.05), origin_A_truth[1] + noise(0.05),
-            origin_A_truth[2] + noise(0.05);
-        auto frame_origin = std::make_shared<GenericVariable>(var_id++, translation_init);
-        graph->add_variable(frame_origin);
-
-        Eigen::VectorXd scale_init(1);
-        scale_init << scale_truth + noise(0.05);
-        auto scale = std::make_shared<GenericVariable>(var_id++, scale_init);
-        graph->add_variable(scale);
+        const Eigen::Vector3d translation_init(origin_A_truth[0] + noise(0.05), origin_A_truth[1] + noise(0.05),
+                                               origin_A_truth[2] + noise(0.05));
+        const Eigen::Matrix3d rot_init = ExpMapSO3(Eigen::Vector3d(noise(0.02), noise(0.02), noise(0.02)));
+        auto sim_transform = std::make_shared<SimilarityTransformVariable>(
+            var_id++, translation_init, rot_init, std::max(0.1, scale_truth + noise(0.05)));
+        graph->add_variable(sim_transform);
 
         Eigen::VectorXd velocity_init(3);
         velocity_init << 2.0 + noise(0.1), noise(0.1), noise(0.1);
@@ -333,7 +329,7 @@ namespace
             const int index_a = coordinate_base + 2 * c;
             const int index_b = index_a + 1;
             graph->add_factor(std::make_shared<CoordinateTransformFactor>(
-                factor_id++, extrinsic_rotation.get(), frame_origin.get(), scale.get(), landmarks[index_a].get(),
+                factor_id++, sim_transform.get(), landmarks[index_a].get(),
                 landmarks[index_b].get(), 0.2));
         }
 
@@ -349,10 +345,9 @@ namespace
                 factor_id++, landmarks[index_a].get(), landmarks[index_b].get(), diff_variable.get(), 0.2));
         }
 
-        graph->add_factor(
-            std::make_shared<GenericPriorFactor>(factor_id++, frame_origin.get(), origin_A_truth, 0.5));
-        graph->add_factor(std::make_shared<GenericPriorFactor>(factor_id++, scale.get(),
-                                                               Eigen::VectorXd::Constant(1, scale_truth), 0.2));
+        Eigen::Matrix<double, 7, 1> sim_prior;
+        sim_prior << origin_A_truth, Eigen::Vector3d::Zero(), std::log(scale_truth);
+        graph->add_factor(std::make_shared<GenericPriorFactor>(factor_id++, sim_transform.get(), sim_prior, 0.5));
 
         return graph;
     }
@@ -378,13 +373,7 @@ namespace
 
     std::string FactorTypeLabel(const Factor& factor)
     {
-        if (dynamic_cast<const LinearVelocityFactor*>(&factor) != nullptr) {
-            return "linear_velocity";
-        }
-        if (dynamic_cast<const CoordinateTransformFactor*>(&factor) != nullptr) {
-            return "coordinate_transform";
-        }
-        return FactorType::factor_names[factor.type()];
+        return factor.type_name();
     }
 
     template <typename CountMap>

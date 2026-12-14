@@ -6,7 +6,7 @@ import numpy
 import numpy.typing
 import scipy.sparse
 import typing
-__all__: list[str] = ['AUTO_ID', 'BearingObservationFactor', 'BearingObservationFactor2D', 'BearingProjectionFactor2D', 'CoordinateTransformFactor', 'ExpMapSO3', 'Factor', 'FactorGraph', 'FactorType', 'GenericBetweenFactor', 'GenericPriorFactor', 'GenericVariable', 'HuberKernel', 'InverseRangeBearingFactor', 'InverseRangeVariable', 'KinematicSigmas', 'LinearDifferenceFactor', 'LinearVelocityFactor', 'LogMapSO3', 'OptimizerMethod', 'OptimizerSettings', 'OptimizerStats', 'OptimizerStatus', 'OrientationBetweenFactor', 'PlaneFactor', 'PlanePriorFactor', 'PlaneVariable', 'Pose2DBetweenFactor', 'Pose2DPriorFactor', 'Pose2DVariable', 'PoseKinematicState', 'PoseOrientationBetweenFactor', 'PoseOrientationPriorFactor', 'PosePositionBetweenFactor', 'PosePositionPriorFactor', 'PoseVariable', 'PositionKinematicState', 'PositionVariable', 'RangeBearingFactor2D', 'ResidualKernel', 'RotationPriorFactor', 'RotationVariable', 'SparseOptimizer', 'TrapezoidalIntegrationFactor', 'Variable', 'VariableType', 'connect_kinematics']
+__all__: list[str] = ['AUTO_ID', 'BearingObservationFactor', 'BearingObservationFactor2D', 'BearingProjectionFactor2D', 'CoordinateTransformFactor', 'SimilarityTransformVariable', 'PosePriorFactor', 'PoseBetweenFactor', 'CoordinateTransformType', 'ExpMapSO3', 'Factor', 'FactorGraph', 'FactorType', 'GenericBetweenFactor', 'GenericPriorFactor', 'GenericVariable', 'HuberKernel', 'InverseRangeBearingFactor', 'InverseRangeVariable', 'KinematicSigmas', 'LinearDifferenceFactor', 'LinearVelocityFactor', 'LogMapSO3', 'OptimizerMethod', 'OptimizerSettings', 'OptimizerStats', 'OptimizerStatus', 'OrientationBetweenFactor', 'PlaneFactor', 'PlanePriorFactor', 'PlaneVariable', 'Pose2DBetweenFactor', 'Pose2DPriorFactor', 'Pose2DVariable', 'PoseKinematicState', 'PoseOrientationBetweenFactor', 'PoseOrientationPriorFactor', 'PosePositionBetweenFactor', 'PosePositionPriorFactor', 'PoseVariable', 'PositionKinematicState', 'PositionVariable', 'RangeBearingFactor2D', 'ResidualKernel', 'RotationPriorFactor', 'RotationVariable', 'SparseOptimizer', 'TrapezoidalIntegrationFactor', 'Variable', 'VariableType', 'connect_kinematics']
 class BearingObservationFactor(Factor):
     def __init__(self, id: typing.SupportsInt, pose_var: PoseVariable, landmark_var: PositionVariable, bearing_C_observed: typing.Annotated[numpy.typing.ArrayLike, numpy.float64, "[3, 1]"], angle_sigma: typing.SupportsFloat = 1.0) -> None:
         """
@@ -26,11 +26,58 @@ class BearingProjectionFactor2D(Factor):
         """
         Create a BearingProjectionFactor2D
         """
+class CoordinateTransformType:
+    PositionAndRotation: typing.ClassVar[CoordinateTransformType]
+    PositionOnly: typing.ClassVar[CoordinateTransformType]
+    RotationOnly: typing.ClassVar[CoordinateTransformType]
 class CoordinateTransformFactor(Factor):
-    def __init__(self, id: typing.SupportsInt, rot_AB: RotationVariable, B_origin_A: GenericVariable, scale_AB: GenericVariable, lm_A: PositionVariable, lm_B: PositionVariable, sigma: typing.SupportsFloat = 1.0) -> None:
-        """
-        Create a CoordinateTransformFactor
-        """
+    @typing.overload
+    def __init__(self, id: typing.SupportsInt, transform_AB: SimilarityTransformVariable, var_A: Variable, var_B: Variable, position_sigma: typing.SupportsFloat = 1.0, transform_type: CoordinateTransformType = ..., angle_sigma: typing.SupportsFloat = -1.0) -> None:
+        ...
+    @typing.overload
+    def __init__(self, id: typing.SupportsInt, rot_AB: RotationVariable, var_A: Variable, var_B: Variable, angle_sigma: typing.SupportsFloat = 1.0) -> None:
+        ...
+    def transform_type(self) -> CoordinateTransformType:
+        ...
+class PosePriorFactor(Factor):
+    @typing.overload
+    def __init__(self, id: typing.SupportsInt, pose: PoseVariable, pos_prior: typing.Annotated[numpy.typing.ArrayLike, numpy.float64, "[3, 1]"], dcm_CW_prior: typing.Annotated[numpy.typing.ArrayLike, numpy.float64, "[3, 3]"], position_sigma: typing.SupportsFloat = 1.0, angle_sigma: typing.SupportsFloat = 1.0) -> None:
+        ...
+    @typing.overload
+    def __init__(self, id: typing.SupportsInt, pose: PoseVariable, pose_CW_prior: typing.Annotated[numpy.typing.ArrayLike, numpy.float64, "[6, 1]"], position_sigma: typing.SupportsFloat = 1.0, angle_sigma: typing.SupportsFloat = 1.0) -> None:
+        ...
+class PoseBetweenFactor(Factor):
+    def __init__(self, id: typing.SupportsInt, pose_a: PoseVariable, pose_b: PoseVariable, measured_between: PoseVariable, position_sigma: typing.SupportsFloat = 1.0, angle_sigma: typing.SupportsFloat = 1.0, local_frame: bool = False) -> None:
+        ...
+class SimilarityTransformVariable(Variable):
+    @typing.overload
+    def __init__(self, id: typing.SupportsInt, vec_init: typing.Annotated[numpy.typing.ArrayLike, numpy.float64, "[7, 1]"]) -> None:
+        ...
+    @typing.overload
+    def __init__(self, id: typing.SupportsInt, translation: typing.Annotated[numpy.typing.ArrayLike, numpy.float64, "[3, 1]"], dcm_AB: typing.Annotated[numpy.typing.ArrayLike, numpy.float64, "[3, 3]"], scale: typing.SupportsFloat = 1.0) -> None:
+        ...
+    def apply(self, p_B: typing.Annotated[numpy.typing.ArrayLike, numpy.float64, "[3, 1]"]) -> typing.Annotated[numpy.typing.NDArray[numpy.float64], "[3, 1]"]:
+        ...
+    def dcm_AB(self) -> typing.Annotated[numpy.typing.NDArray[numpy.float64], "[3, 3]"]:
+        ...
+    def log_scale(self) -> float:
+        ...
+    def rot_AB(self) -> typing.Annotated[numpy.typing.NDArray[numpy.float64], "[3, 1]"]:
+        ...
+    def rotation(self) -> typing.Annotated[numpy.typing.NDArray[numpy.float64], "[3, 3]"]:
+        ...
+    def scale(self) -> float:
+        ...
+    def set_dcm_AB(self, arg0: typing.Annotated[numpy.typing.ArrayLike, numpy.float64, "[3, 3]"]) -> None:
+        ...
+    def set_log_scale(self, arg0: typing.SupportsFloat) -> None:
+        ...
+    def set_scale(self, arg0: typing.SupportsFloat) -> None:
+        ...
+    def set_translation(self, arg0: typing.Annotated[numpy.typing.ArrayLike, numpy.float64, "[3, 1]"]) -> None:
+        ...
+    def translation(self) -> typing.Annotated[numpy.typing.NDArray[numpy.float64], "[3, 1]"]:
+        ...
 class Factor:
     def compute_residual(self) -> typing.Annotated[numpy.typing.NDArray[numpy.float64], "[m, 1]"]:
         ...
@@ -210,6 +257,8 @@ class FactorType:
     linear_velocity: typing.ClassVar[FactorType]  # value = <FactorType.linear_velocity: 18>
     orientation_between: typing.ClassVar[FactorType]  # value = <FactorType.orientation_between: 20>
     rotation_prior: typing.ClassVar[FactorType]  # value = <FactorType.rotation_prior: 15>
+    pose_between: typing.ClassVar[FactorType]  # value = <FactorType.pose_between: 23>
+    pose_prior: typing.ClassVar[FactorType]  # value = <FactorType.pose_prior: 22>
     trapezoidal_integration: typing.ClassVar[FactorType]  # value = <FactorType.trapezoidal_integration: 21>
     def __eq__(self, other: typing.Any) -> bool:
         ...
@@ -835,6 +884,7 @@ class VariableType:
     plane: typing.ClassVar[VariableType]  # value = <VariableType.plane: 6>
     pose: typing.ClassVar[VariableType]  # value = <VariableType.pose: 1>
     pose_2d: typing.ClassVar[VariableType]  # value = <VariableType.pose_2d: 7>
+    similarity_transform: typing.ClassVar[VariableType]  # value = <VariableType.similarity_transform: 8>
     position: typing.ClassVar[VariableType]  # value = <VariableType.position: 2>
     def __eq__(self, other: typing.Any) -> bool:
         ...

@@ -2904,26 +2904,15 @@ TEST_CASE("Pose2DBetweenFactor with local_frame=true: analytical Jacobian matche
 
 TEST_CASE("CoordinateTransformFactor: dimensions and residual with identity transform")
 {
-    // Setup: Identity transform case
-    // If rot_AB is identity, scale is 1.0, and B_origin_A is zero,
-    // then lm_A should equal lm_B for zero residual
-
-    Eigen::Matrix3d dcm_AB = Eigen::Matrix3d::Identity();
-    auto rot_AB = std::make_shared<RotationVariable>(0, dcm_AB);
-
-    Eigen::Vector3d origin(0.0, 0.0, 0.0);
-    auto B_origin_A = std::make_shared<GenericVariable>(1, origin);
-
-    Eigen::VectorXd scale(1);
-    scale << 1.0;
-    auto scale_AB = std::make_shared<GenericVariable>(2, scale);
+    auto transform_AB = std::make_shared<SimilarityTransformVariable>(
+        0, Eigen::Vector3d::Zero(), Eigen::Matrix3d::Identity(), 1.0);
 
     Eigen::Vector3d landmark_pos(1.0, 2.0, 3.0);
     auto lm_A = std::make_shared<PositionVariable>(3, landmark_pos);
     auto lm_B = std::make_shared<PositionVariable>(4, landmark_pos);
 
     double sigma = 1.0;
-    CoordinateTransformFactor factor(0, rot_AB.get(), B_origin_A.get(), scale_AB.get(), lm_A.get(), lm_B.get(), sigma);
+    CoordinateTransformFactor factor(0, transform_AB.get(), lm_A.get(), lm_B.get(), sigma);
 
     SECTION("Residual dimension is correct")
     {
@@ -2935,17 +2924,13 @@ TEST_CASE("CoordinateTransformFactor: dimensions and residual with identity tran
     {
         std::vector<Eigen::MatrixXd> jacobians;
         factor.compute_jacobians(jacobians);
-        REQUIRE(jacobians.size() == 5);
-        REQUIRE(jacobians[0].rows() == 3); // w.r.t rot_AB (3 DOF)
-        REQUIRE(jacobians[0].cols() == 3);
-        REQUIRE(jacobians[1].rows() == 3); // w.r.t B_origin_A (3 DOF)
+        REQUIRE(jacobians.size() == 3);
+        REQUIRE(jacobians[0].rows() == 3); // w.r.t SimilarityTransformVariable (7 DOF)
+        REQUIRE(jacobians[0].cols() == 7);
+        REQUIRE(jacobians[1].rows() == 3); // w.r.t lm_A (3 DOF)
         REQUIRE(jacobians[1].cols() == 3);
-        REQUIRE(jacobians[2].rows() == 3); // w.r.t scale_AB (1 DOF)
-        REQUIRE(jacobians[2].cols() == 1);
-        REQUIRE(jacobians[3].rows() == 3); // w.r.t lm_A (3 DOF)
-        REQUIRE(jacobians[3].cols() == 3);
-        REQUIRE(jacobians[4].rows() == 3); // w.r.t lm_B (3 DOF)
-        REQUIRE(jacobians[4].cols() == 3);
+        REQUIRE(jacobians[2].rows() == 3); // w.r.t lm_B (3 DOF)
+        REQUIRE(jacobians[2].cols() == 3);
     }
 
     SECTION("Residual is zero for identity transform")
@@ -2963,12 +2948,7 @@ TEST_CASE("CoordinateTransformFactor: dimensions and residual with identity tran
         ComputeNumericalJacobians(factor, J_numeric);
 
         REQUIRE(J_analytic.size() == J_numeric.size());
-
         for (size_t i = 0; i < J_analytic.size(); ++i) {
-            CAPTURE(i);
-            CAPTURE(J_analytic[i]);
-            CAPTURE(J_numeric[i]);
-            CAPTURE((J_analytic[i] - J_numeric[i]).norm());
             REQUIRE(J_analytic[i].rows() == J_numeric[i].rows());
             REQUIRE(J_analytic[i].cols() == J_numeric[i].cols());
             REQUIRE((J_analytic[i] - J_numeric[i]).norm() < 1e-6);
@@ -2978,33 +2958,19 @@ TEST_CASE("CoordinateTransformFactor: dimensions and residual with identity tran
 
 TEST_CASE("CoordinateTransformFactor: non-trivial transform")
 {
-    // Setup: Transform with rotation, translation, and scaling
-    // vec_A = scale_AB * dcm_AB * vec_B + B_origin_A
-
-    // Create a 90-degree rotation around Z axis
     Eigen::Matrix3d dcm_AB;
     dcm_AB << 0, -1, 0, 1, 0, 0, 0, 0, 1;
-    auto rot_AB = std::make_shared<RotationVariable>(0, dcm_AB);
-
     Eigen::Vector3d origin(1.0, 2.0, 0.5);
-    auto B_origin_A = std::make_shared<GenericVariable>(1, origin);
+    auto transform_AB = std::make_shared<SimilarityTransformVariable>(0, origin, dcm_AB, 2.0);
 
-    Eigen::VectorXd scale(1);
-    scale << 2.0; // 2x scale
-    auto scale_AB = std::make_shared<GenericVariable>(2, scale);
-
-    // Landmark in frame B
     Eigen::Vector3d lm_B_pos(1.0, 0.0, 0.5);
     auto lm_B = std::make_shared<PositionVariable>(4, lm_B_pos);
 
-    // Compute expected landmark in frame A
-    // vec_A = 2.0 * dcm_AB * [1, 0, 0.5] + [1, 2, 0.5]
-    // vec_A = 2.0 * [0, 1, 0.5] + [1, 2, 0.5] = [0, 2, 1] + [1, 2, 0.5] = [1, 4, 1.5]
     Eigen::Vector3d lm_A_expected = 2.0 * dcm_AB * lm_B_pos + origin;
     auto lm_A = std::make_shared<PositionVariable>(3, lm_A_expected);
 
     double sigma = 0.5;
-    CoordinateTransformFactor factor(0, rot_AB.get(), B_origin_A.get(), scale_AB.get(), lm_A.get(), lm_B.get(), sigma);
+    CoordinateTransformFactor factor(0, transform_AB.get(), lm_A.get(), lm_B.get(), sigma);
 
     SECTION("Residual is zero when transform is satisfied")
     {
@@ -3012,39 +2978,22 @@ TEST_CASE("CoordinateTransformFactor: non-trivial transform")
         REQUIRE(residual.norm() < 1e-9);
     }
 
-    SECTION("Residual is non-zero when landmark positions mismatch")
+    SECTION("Residual scales with sigma")
     {
-        // Perturb lm_A slightly
-        Eigen::Vector3d lm_A_wrong = lm_A_expected + Eigen::Vector3d(0.1, 0.2, 0.05);
-        lm_A->set_pos_W(lm_A_wrong);
-
+        lm_A->set_pos_W(lm_A_expected + Eigen::Vector3d(0.5, -0.25, 0.75));
         Eigen::VectorXd residual = factor.compute_residual();
-
-        // Residual should be weighted difference
-        Eigen::Vector3d expected_residual = (1.0 / sigma) * Eigen::Vector3d(0.1, 0.2, 0.05);
-        REQUIRE(residual.isApprox(expected_residual, 1e-9));
-
-        // Restore original value
-        lm_A->set_pos_W(lm_A_expected);
+        REQUIRE((residual - (1.0 / sigma) * Eigen::Vector3d(0.5, -0.25, 0.75)).norm() < 1e-9);
     }
 
-    SECTION("Analytical Jacobian matches numerical")
+    SECTION("Analytical Jacobian matches numerical at non-zero residual")
     {
+        lm_A->set_pos_W(lm_A_expected + Eigen::Vector3d(0.3, -0.4, 0.2));
         std::vector<Eigen::MatrixXd> J_analytic;
         std::vector<Eigen::MatrixXd> J_numeric;
-
         factor.compute_jacobians(J_analytic);
         ComputeNumericalJacobians(factor, J_numeric);
-
         REQUIRE(J_analytic.size() == J_numeric.size());
-
         for (size_t i = 0; i < J_analytic.size(); ++i) {
-            CAPTURE(i);
-            CAPTURE(J_analytic[i]);
-            CAPTURE(J_numeric[i]);
-            CAPTURE((J_analytic[i] - J_numeric[i]).norm());
-            REQUIRE(J_analytic[i].rows() == J_numeric[i].rows());
-            REQUIRE(J_analytic[i].cols() == J_numeric[i].cols());
             REQUIRE((J_analytic[i] - J_numeric[i]).norm() < 1e-6);
         }
     }
@@ -3052,92 +3001,88 @@ TEST_CASE("CoordinateTransformFactor: non-trivial transform")
 
 TEST_CASE("CoordinateTransformFactor: explicit PositionOnly, RotationOnly, PositionAndRotation modes")
 {
-    const Eigen::Matrix3d dcm_AB = ExpMapSO3(Eigen::Vector3d(0.3, -0.5, 0.7));
-    auto rot_AB = std::make_shared<RotationVariable>(0, dcm_AB);
-    auto B_origin_A = std::make_shared<GenericVariable>(1, Eigen::Vector3d(10.0, -4.0, 2.5));
-    Eigen::VectorXd s_vec(1);
-    s_vec << 2.5;
-    auto scale_AB = std::make_shared<GenericVariable>(2, s_vec);
+    const Eigen::Matrix3d dcm_AB = ExpMapSO3(Eigen::Vector3d(0.25, -0.4, 0.6));
+    auto transform_AB = std::make_shared<SimilarityTransformVariable>(
+        0, Eigen::Vector3d(3.0, -2.0, 1.5), dcm_AB, 1.8);
+    auto rot_AB = std::make_shared<RotationVariable>(1, dcm_AB);
 
-    const Eigen::Vector3d pos_B(1.2, -0.8, 3.0);
-    const Eigen::Matrix3d dcm_CB = ExpMapSO3(Eigen::Vector3d(-0.2, 0.4, -0.6));
-    const Eigen::Vector3d pos_A_exact = 2.5 * dcm_AB * pos_B + B_origin_A->value();
-    const Eigen::Matrix3d dcm_CA_exact = dcm_CB * dcm_AB.transpose();
-
-    auto pose_A = std::make_shared<PoseVariable>(3, pos_A_exact + Eigen::Vector3d(0.3, -0.2, 0.1),
-                                                 ExpMapSO3(Eigen::Vector3d(0.05, -0.08, 0.04)) * dcm_CA_exact);
-    auto pose_B = std::make_shared<PoseVariable>(4, pos_B, dcm_CB);
-    auto gps_A = std::make_shared<PositionVariable>(5, pos_A_exact + Eigen::Vector3d(-0.2, 0.4, 0.1));
-    auto gen_pos = std::make_shared<GenericVariable>(6, pos_A_exact);
-    auto rot_A = std::make_shared<RotationVariable>(7, pose_A->dcm_CW());
+    auto pose_A = std::make_shared<PoseVariable>(
+        3, Eigen::Vector3d(4.2, -1.1, 2.3), ExpMapSO3(Eigen::Vector3d(0.1, 0.3, -0.2)));
+    auto pose_B = std::make_shared<PoseVariable>(
+        4, Eigen::Vector3d(0.8, 0.5, -0.3), ExpMapSO3(Eigen::Vector3d(-0.2, 0.4, 0.15)));
+    auto gps_A = std::make_shared<PositionVariable>(5, Eigen::Vector3d(5.1, -0.6, 2.0));
+    auto gen_B = std::make_shared<GenericVariable>(6, Eigen::Vector3d(0.9, 0.4, -0.2));
+    auto rot_A = std::make_shared<RotationVariable>(7, ExpMapSO3(Eigen::Vector3d(-0.15, 0.2, 0.35)));
+    auto bad_gen = std::make_shared<GenericVariable>(8, Eigen::Vector2d(1.0, 2.0));
 
     auto check_jacobians = [](CoordinateTransformFactor& fac) {
-        std::vector<Eigen::MatrixXd> J_a, J_n;
-        fac.compute_jacobians(J_a);
-        ComputeNumericalJacobians(fac, J_n);
-        REQUIRE(J_a.size() == J_n.size());
-        for (size_t i = 0; i < J_a.size(); ++i) {
+        std::vector<Eigen::MatrixXd> J_analytic;
+        std::vector<Eigen::MatrixXd> J_numeric;
+        fac.compute_jacobians(J_analytic);
+        fac.compute_numerical_jacobians(J_numeric);
+        REQUIRE(J_analytic.size() == J_numeric.size());
+        for (size_t i = 0; i < J_analytic.size(); ++i) {
             CAPTURE(i);
-            REQUIRE(J_a[i].rows() == J_n[i].rows());
-            REQUIRE(J_a[i].cols() == J_n[i].cols());
-            REQUIRE((J_a[i] - J_n[i]).norm() < 1e-5);
+            REQUIRE(J_analytic[i].rows() == J_numeric[i].rows());
+            REQUIRE(J_analytic[i].cols() == J_numeric[i].cols());
+            REQUIRE((J_analytic[i] - J_numeric[i]).norm() < 1e-5);
         }
     };
 
-    SECTION("PositionOnly accepts PositionVariable <-> PoseVariable and 3D GenericVariable")
+    SECTION("PositionOnly accepts PositionVariable + PoseVariable and 3D GenericVariable")
     {
-        CoordinateTransformFactor f_gps(10, rot_AB.get(), B_origin_A.get(), scale_AB.get(),
-                                        gps_A.get(), pose_B.get(), 1.5, CoordinateTransformType::PositionOnly);
-        REQUIRE(f_gps.transform_type() == CoordinateTransformType::PositionOnly);
+        CoordinateTransformFactor f_gps(10, transform_AB.get(),
+                                        gps_A.get(), pose_B.get(), 0.5, CoordinateTransformType::PositionOnly);
         REQUIRE(f_gps.residual_size() == 3);
-        REQUIRE(f_gps.variables().size() == 5);
+        REQUIRE(f_gps.transform_type() == CoordinateTransformType::PositionOnly);
+        REQUIRE(f_gps.type() == FactorType::coordinate_transform);
         check_jacobians(f_gps);
 
-        CoordinateTransformFactor f_gen(11, rot_AB.get(), B_origin_A.get(), scale_AB.get(),
-                                        gen_pos.get(), pose_B.get(), 0.5, CoordinateTransformType::PositionOnly);
-        REQUIRE(f_gen.compute_residual().norm() < 1e-9);
+        CoordinateTransformFactor f_gen(11, transform_AB.get(),
+                                        pose_A.get(), gen_B.get(), 0.75, CoordinateTransformType::PositionOnly);
+        REQUIRE(f_gen.residual_size() == 3);
+        check_jacobians(f_gen);
     }
 
-    SECTION("RotationOnly accepts PoseVariable and RotationVariable without origin/scale")
+    SECTION("RotationOnly accepts RotationVariable or SimilarityTransformVariable with PoseVariable")
     {
         CoordinateTransformFactor f_rot(12, rot_AB.get(), rot_A.get(), pose_B.get(), 0.25);
-        REQUIRE(f_rot.transform_type() == CoordinateTransformType::RotationOnly);
         REQUIRE(f_rot.residual_size() == 3);
+        REQUIRE(f_rot.transform_type() == CoordinateTransformType::RotationOnly);
         REQUIRE(f_rot.variables().size() == 3);
         check_jacobians(f_rot);
+
+        CoordinateTransformFactor f_sim_rot(120, transform_AB.get(), pose_A.get(), pose_B.get(),
+                                            0.25, CoordinateTransformType::RotationOnly);
+        REQUIRE(f_sim_rot.residual_size() == 3);
+        check_jacobians(f_sim_rot);
     }
 
-    SECTION("PositionAndRotation enforces 6D pose transform with separate pos/angle sigmas")
+    SECTION("PositionAndRotation transforms full PoseVariable with separate position and angle sigmas")
     {
-        CoordinateTransformFactor f_full(13, rot_AB.get(), B_origin_A.get(), scale_AB.get(),
-                                         pose_A.get(), pose_B.get(), 0.8,
+        CoordinateTransformFactor f_full(13, transform_AB.get(),
+                                         pose_A.get(), pose_B.get(), 0.5,
                                          CoordinateTransformType::PositionAndRotation, 0.2);
-        REQUIRE(f_full.transform_type() == CoordinateTransformType::PositionAndRotation);
         REQUIRE(f_full.residual_size() == 6);
-        REQUIRE(f_full.variables().size() == 5);
+        REQUIRE(f_full.transform_type() == CoordinateTransformType::PositionAndRotation);
         check_jacobians(f_full);
     }
 
-    SECTION("Constructor validates incompatible variable types")
+    SECTION("Invalid variable combinations throw std::invalid_argument")
     {
         REQUIRE_THROWS_AS(
-            CoordinateTransformFactor(14, rot_AB.get(), B_origin_A.get(), scale_AB.get(),
-                                      rot_A.get(), pose_B.get(), 1.0, CoordinateTransformType::PositionOnly),
+            CoordinateTransformFactor(14, transform_AB.get(),
+                                      pose_A.get(), bad_gen.get(), 0.5, CoordinateTransformType::PositionOnly),
             std::invalid_argument);
         REQUIRE_THROWS_AS(
             CoordinateTransformFactor(15, rot_AB.get(), gps_A.get(), pose_B.get(), 0.5),
             std::invalid_argument);
         REQUIRE_THROWS_AS(
-            CoordinateTransformFactor(16, rot_AB.get(), B_origin_A.get(), scale_AB.get(),
-                                      gps_A.get(), pose_B.get(), 1.0, CoordinateTransformType::PositionAndRotation, 0.2),
+            CoordinateTransformFactor(16, transform_AB.get(),
+                                      gps_A.get(), pose_B.get(), 0.5, CoordinateTransformType::PositionAndRotation, 0.2),
             std::invalid_argument);
     }
 }
-
-
-// =============================================================================
-// Kinematics Factor Tests
-// =============================================================================
 
 TEST_CASE("TrapezoidalIntegrationFactor: residual, Jacobians, and PoseVariable slice", "[kinematics][factor]")
 {
@@ -3398,5 +3343,63 @@ TEST_CASE("Factor noise model: scalar, diagonal, covariance, and information wei
         Eigen::Matrix3d indef = Eigen::Vector3d(1.0, 1.0, -0.5).asDiagonal();
         REQUIRE_THROWS_AS(factor->set_information(indef), std::invalid_argument);
         REQUIRE_THROWS_AS(factor->set_sqrt_information(Eigen::Matrix2d::Identity()), std::invalid_argument);
+    }
+}
+
+
+TEST_CASE("PosePriorFactor and PoseBetweenFactor: 6-DOF residuals, Jacobians, and covariance", "[factor][pose]")
+{
+    const Eigen::Vector3d pos_a(1.0, -2.0, 3.0);
+    const Eigen::Matrix3d dcm_a = ExpMapSO3(Eigen::Vector3d(0.2, -0.3, 0.4));
+    const Eigen::Vector3d pos_b(3.5, -1.2, 4.1);
+    const Eigen::Matrix3d dcm_b = ExpMapSO3(Eigen::Vector3d(-0.1, 0.25, 0.55));
+
+    auto pose_a = std::make_shared<PoseVariable>(0, pos_a, dcm_a);
+    auto pose_b = std::make_shared<PoseVariable>(1, pos_b, dcm_b);
+
+    SECTION("PosePriorFactor analytical Jacobian matches numerical with correlated 6x6 covariance")
+    {
+        const Eigen::Vector3d pos_prior(1.2, -1.7, 2.8);
+        const Eigen::Matrix3d dcm_prior = ExpMapSO3(Eigen::Vector3d(0.25, -0.2, 0.32));
+        PosePriorFactor factor(0, pose_a.get(), pos_prior, dcm_prior, 0.5, 0.1);
+        REQUIRE(factor.residual_size() == 6);
+        REQUIRE(factor.type() == FactorType::pose_prior);
+        REQUIRE(factor.type_name() == "pose_prior");
+
+        // Verify correlated 6x6 covariance
+        Eigen::Matrix<double, 6, 6> A = Eigen::Matrix<double, 6, 6>::Identity();
+        A(0, 3) = 0.2; A(1, 4) = -0.15; A(2, 5) = 0.1; A(0, 1) = 0.3;
+        const Eigen::Matrix<double, 6, 6> cov = A * A.transpose() * 0.25;
+        factor.set_covariance(cov);
+
+        std::vector<Eigen::MatrixXd> J_a, J_n;
+        factor.compute_jacobians(J_a);
+        ComputeNumericalJacobians(factor, J_n);
+        REQUIRE(J_a.size() == 1);
+        REQUIRE(is_approx_equal(J_a[0], J_n[0], 1e-5));
+    }
+
+    SECTION("PoseBetweenFactor analytical Jacobians match numerical (world and local frame)")
+    {
+        for (bool local_frame : {false, true}) {
+            const Eigen::Vector3d meas_pos = local_frame
+                ? Eigen::Vector3d(dcm_a * (pos_b - pos_a) + Eigen::Vector3d(0.15, -0.2, 0.1))
+                : Eigen::Vector3d((pos_b - pos_a) + Eigen::Vector3d(0.15, -0.2, 0.1));
+            const Eigen::Matrix3d meas_rot = dcm_a * dcm_b.transpose() * ExpMapSO3(Eigen::Vector3d(0.08, -0.05, 0.06));
+            auto between = std::make_shared<PoseVariable>(2, meas_pos, meas_rot);
+
+            PoseBetweenFactor factor(1, pose_a.get(), pose_b.get(), between.get(), 0.3, 0.08, local_frame);
+            REQUIRE(factor.residual_size() == 6);
+            REQUIRE(factor.type() == FactorType::pose_between);
+            REQUIRE(factor.type_name() == "pose_between");
+
+            std::vector<Eigen::MatrixXd> J_a, J_n;
+            factor.compute_jacobians(J_a);
+            ComputeNumericalJacobians(factor, J_n);
+            REQUIRE(J_a.size() == 3);
+            for (size_t i = 0; i < 3; ++i) {
+                REQUIRE(is_approx_equal(J_a[i], J_n[i], 1e-5));
+            }
+        }
     }
 }

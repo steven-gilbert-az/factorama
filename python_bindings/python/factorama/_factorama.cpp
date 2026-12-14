@@ -20,6 +20,7 @@
 #include <factorama/factor_graph.hpp>
 #include <factorama/sparse_optimizer.hpp>
 #include <factorama/pose_variable.hpp>
+#include <factorama/similarity_transform_variable.hpp>
 #include <factorama/pose_2d_variable.hpp>
 #include <factorama/position_variable.hpp>
 #include <factorama/generic_variable.hpp>
@@ -62,7 +63,8 @@ PYBIND11_MODULE(_factorama, m) {
         .value("extrinsic_rotation", factorama::VariableType::extrinsic_rotation)
         .value("generic", factorama::VariableType::generic)
         .value("plane", factorama::VariableType::plane)
-        .value("pose_2d", factorama::VariableType::pose_2d);
+        .value("pose_2d", factorama::VariableType::pose_2d)
+        .value("similarity_transform", factorama::VariableType::similarity_transform);
 
     py::enum_<factorama::FactorType::FactorTypeEnum>(m, "FactorType")
         .value("none", factorama::FactorType::none)
@@ -87,6 +89,8 @@ PYBIND11_MODULE(_factorama, m) {
         .value("linear_difference", factorama::FactorType::linear_difference)
         .value("orientation_between", factorama::FactorType::orientation_between)
         .value("trapezoidal_integration", factorama::FactorType::trapezoidal_integration)
+        .value("pose_prior", factorama::FactorType::pose_prior)
+        .value("pose_between", factorama::FactorType::pose_between)
         .value("custom", factorama::FactorType::custom);
 
     // Bind base classes
@@ -142,6 +146,25 @@ PYBIND11_MODULE(_factorama, m) {
         .def("pos_W", &factorama::PoseVariable::pos_W)
         .def("rot_CW", &factorama::PoseVariable::rot_CW)
         .def("dcm_CW", &factorama::PoseVariable::dcm_CW);
+
+    py::class_<factorama::SimilarityTransformVariable, std::shared_ptr<factorama::SimilarityTransformVariable>, factorama::Variable>(m, "SimilarityTransformVariable")
+        .def(py::init<int, const Eigen::Matrix<double, 7, 1>&>(),
+             "Create a SimilarityTransformVariable from [tx, ty, tz, rx, ry, rz, log_scale]",
+             py::arg("id"), py::arg("vec_init"))
+        .def(py::init<int, const Eigen::Vector3d&, const Eigen::Matrix3d&, double>(),
+             "Create a SimilarityTransformVariable from translation, DCM (B->A), and positive scale",
+             py::arg("id"), py::arg("translation"), py::arg("dcm_AB"), py::arg("scale") = 1.0)
+        .def("translation", &factorama::SimilarityTransformVariable::translation)
+        .def("rot_AB", &factorama::SimilarityTransformVariable::rot_AB)
+        .def("dcm_AB", &factorama::SimilarityTransformVariable::dcm_AB)
+        .def("rotation", &factorama::SimilarityTransformVariable::rotation)
+        .def("scale", &factorama::SimilarityTransformVariable::scale)
+        .def("log_scale", &factorama::SimilarityTransformVariable::log_scale)
+        .def("apply", &factorama::SimilarityTransformVariable::apply, py::arg("p_B"))
+        .def("set_translation", &factorama::SimilarityTransformVariable::set_translation)
+        .def("set_dcm_AB", &factorama::SimilarityTransformVariable::set_dcm_AB)
+        .def("set_scale", &factorama::SimilarityTransformVariable::set_scale)
+        .def("set_log_scale", &factorama::SimilarityTransformVariable::set_log_scale);
 
     py::class_<factorama::PositionVariable, std::shared_ptr<factorama::PositionVariable>, factorama::Variable>(m, "PositionVariable")
         .def(py::init<int, const Eigen::Vector3d&>(),
@@ -350,16 +373,46 @@ PYBIND11_MODULE(_factorama, m) {
              py::arg("position_sigma"), py::arg("angle_sigma"), py::arg("local_frame") = false,
              py::keep_alive<1, 3>(), py::keep_alive<1, 4>(), py::keep_alive<1, 5>());
 
+    py::class_<factorama::PosePriorFactor, std::shared_ptr<factorama::PosePriorFactor>, factorama::Factor>(m, "PosePriorFactor")
+        .def(py::init<int, factorama::PoseVariable*, const Eigen::Vector3d&, const Eigen::Matrix3d&, double, double>(),
+             "Create a combined 6-DOF PosePriorFactor",
+             py::arg("id"), py::arg("pose"), py::arg("pos_prior"), py::arg("dcm_CW_prior"),
+             py::arg("position_sigma") = 1.0, py::arg("angle_sigma") = 1.0,
+             py::keep_alive<1, 3>())
+        .def(py::init<int, factorama::PoseVariable*, const Eigen::Matrix<double, 6, 1>&, double, double>(),
+             "Create a combined 6-DOF PosePriorFactor from 6D vector",
+             py::arg("id"), py::arg("pose"), py::arg("pose_CW_prior"),
+             py::arg("position_sigma") = 1.0, py::arg("angle_sigma") = 1.0,
+             py::keep_alive<1, 3>());
+
+    py::class_<factorama::PoseBetweenFactor, std::shared_ptr<factorama::PoseBetweenFactor>, factorama::Factor>(m, "PoseBetweenFactor")
+        .def(py::init<int, factorama::PoseVariable*, factorama::PoseVariable*, factorama::PoseVariable*, double, double, bool>(),
+             "Create a combined 6-DOF PoseBetweenFactor",
+             py::arg("id"), py::arg("pose_a"), py::arg("pose_b"), py::arg("measured_between"),
+             py::arg("position_sigma") = 1.0, py::arg("angle_sigma") = 1.0, py::arg("local_frame") = false,
+             py::keep_alive<1, 3>(), py::keep_alive<1, 4>(), py::keep_alive<1, 5>());
+
+    py::enum_<factorama::CoordinateTransformType>(m, "CoordinateTransformType")
+        .value("PositionOnly", factorama::CoordinateTransformType::PositionOnly)
+        .value("RotationOnly", factorama::CoordinateTransformType::RotationOnly)
+        .value("PositionAndRotation", factorama::CoordinateTransformType::PositionAndRotation);
+
     py::class_<factorama::CoordinateTransformFactor, std::shared_ptr<factorama::CoordinateTransformFactor>, factorama::Factor>(m, "CoordinateTransformFactor")
-        .def(py::init<int, factorama::RotationVariable*, factorama::GenericVariable*,
-                      factorama::GenericVariable*, factorama::PositionVariable*,
-                      factorama::PositionVariable*, double>(),
-             "Create a CoordinateTransformFactor",
-             py::arg("id"), py::arg("rot_AB"), py::arg("B_origin_A"),
-             py::arg("scale_AB"), py::arg("lm_A"), py::arg("lm_B"),
-             py::arg("sigma") = 1.0,
-             py::keep_alive<1, 3>(), py::keep_alive<1, 4>(), py::keep_alive<1, 5>(),
-             py::keep_alive<1, 6>(), py::keep_alive<1, 7>());
+        .def(py::init<int, factorama::SimilarityTransformVariable*, factorama::Variable*,
+                      factorama::Variable*, double, factorama::CoordinateTransformType, double>(),
+             "Create a CoordinateTransformFactor with a SimilarityTransformVariable",
+             py::arg("id"), py::arg("transform_AB"), py::arg("var_A"), py::arg("var_B"),
+             py::arg("position_sigma") = 1.0,
+             py::arg("transform_type") = factorama::CoordinateTransformType::PositionOnly,
+             py::arg("angle_sigma") = -1.0,
+             py::keep_alive<1, 3>(), py::keep_alive<1, 4>(), py::keep_alive<1, 5>())
+        .def(py::init<int, factorama::RotationVariable*, factorama::Variable*,
+                      factorama::Variable*, double>(),
+             "Create a RotationOnly CoordinateTransformFactor with a RotationVariable",
+             py::arg("id"), py::arg("rot_AB"), py::arg("var_A"), py::arg("var_B"),
+             py::arg("angle_sigma") = 1.0,
+             py::keep_alive<1, 3>(), py::keep_alive<1, 4>(), py::keep_alive<1, 5>())
+        .def("transform_type", &factorama::CoordinateTransformFactor::transform_type);
 
     // Optimizer enums and settings
     py::enum_<factorama::OptimizerMethod>(m, "OptimizerMethod")

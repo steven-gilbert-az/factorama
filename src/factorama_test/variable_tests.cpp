@@ -9,6 +9,7 @@
 #include "factorama/plane_variable.hpp"
 #include "factorama/pose_2d_variable.hpp"
 #include "factorama/pose_variable.hpp"
+#include "factorama/similarity_transform_variable.hpp"
 #include "factorama/rotation_variable.hpp"
 
 
@@ -452,4 +453,41 @@ TEST_CASE("Pose2DVariable clone", "[pose_2d][variable][clone]")
     // Original should be unchanged
     REQUIRE(is_approx_equal(original->value(), initial_pose));
     REQUIRE(original->is_constant() == true);
+}
+
+
+TEST_CASE("SimilarityTransformVariable basic properties, increment, and clone", "[variable][similarity_transform]")
+{
+    const Eigen::Vector3d t0(1.0, -2.0, 3.0);
+    const Eigen::Matrix3d R0 = ExpMapSO3(Eigen::Vector3d(0.1, -0.2, 0.3));
+    const double s0 = 2.5;
+
+    SimilarityTransformVariable var(7, t0, R0, s0);
+    REQUIRE(var.id() == 7);
+    REQUIRE(var.size() == 7);
+    REQUIRE(var.type() == VariableType::similarity_transform);
+    REQUIRE(var.type_name() == "similarity_transform");
+    REQUIRE((var.translation() - t0).norm() < 1e-12);
+    REQUIRE((var.dcm_AB() - R0).norm() < 1e-12);
+    REQUIRE(std::abs(var.scale() - s0) < 1e-12);
+    REQUIRE(std::abs(var.log_scale() - std::log(s0)) < 1e-12);
+
+    const Eigen::Vector3d p_B(0.5, -1.5, 2.0);
+    REQUIRE((var.apply(p_B) - (s0 * R0 * p_B + t0)).norm() < 1e-12);
+
+    // Apply increment: additive translation, left-perturbed SO(3), multiplicative scale (always > 0)
+    Eigen::Matrix<double, 7, 1> dx;
+    dx << 0.2, -0.3, 0.4, 0.05, -0.04, 0.06, -5.0; // large negative log-scale step still stays > 0!
+    var.apply_increment(dx);
+    REQUIRE((var.translation() - (t0 + dx.head<3>())).norm() < 1e-12);
+    REQUIRE((var.dcm_AB() - ExpMapSO3(dx.segment<3>(3)) * R0).norm() < 1e-12);
+    REQUIRE(var.scale() > 0.0);
+    REQUIRE(std::abs(var.scale() - s0 * std::exp(-5.0)) < 1e-12);
+
+    auto cloned = var.clone();
+    REQUIRE(cloned->size() == 7);
+    REQUIRE((cloned->value() - var.value()).norm() < 1e-12);
+
+    REQUIRE_THROWS_AS(SimilarityTransformVariable(0, t0, R0, 0.0), std::invalid_argument);
+    REQUIRE_THROWS_AS(SimilarityTransformVariable(0, t0, R0, -1.0), std::invalid_argument);
 }

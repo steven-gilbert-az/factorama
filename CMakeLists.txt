@@ -91,6 +91,7 @@ target_sources(factorama
         src/factorama/pose_2d_variable.cpp
         src/factorama/pose_prior_factors.cpp
         src/factorama/pose_variable.cpp
+        src/factorama/similarity_transform_variable.cpp
         src/factorama/range_bearing_factor_2d.cpp
         src/factorama/sparse_optimizer.cpp
         src/factorama/trapezoidal_integration_factor.cpp

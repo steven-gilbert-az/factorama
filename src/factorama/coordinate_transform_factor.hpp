@@ -1,6 +1,7 @@
 #pragma once
 
 #include "factorama/base_types.hpp"
+#include "factorama/similarity_transform_variable.hpp"
 #include "factorama/rotation_variable.hpp"
 #include "factorama/position_variable.hpp"
 #include "factorama/pose_variable.hpp"
@@ -42,28 +43,31 @@ namespace factorama
      * frames A and B using an explicit CoordinateTransformType:
      *
      * - PositionOnly (3D residual):
-     *     p_A ≈ scale_AB * dcm_AB * p_B + B_origin_A
-     *     Accepts PositionVariable, PoseVariable (position slice), or 3D GenericVariable.
+     *     p_A ≈ scale * dcm_AB * p_B + translation
+     *     Uses a SimilarityTransformVariable; accepts PositionVariable, PoseVariable, or 3D GenericVariable.
      *
      * - RotationOnly (3D residual):
      *     dcm_CA ≈ dcm_CB * dcm_AB^T   (equivalently dcm_CA * dcm_AB * dcm_CB^T ≈ I)
-     *     Accepts PoseVariable (rotation slice) or RotationVariable.
+     *     Accepts either RotationVariable or SimilarityTransformVariable for the frame transform,
+     *     and PoseVariable or RotationVariable for var_A / var_B.
      *
      * - PositionAndRotation (6D residual: [pos (3); rot (3)]):
      *     Enforces both constraints simultaneously with separate position_sigma and angle_sigma.
-     *     Accepts PoseVariable on both ends.
+     *     Uses SimilarityTransformVariable and PoseVariable on both ends.
      */
     class CoordinateTransformFactor final : public Factor
     {
     public:
-        CoordinateTransformFactor(int id, RotationVariable *rot_AB, GenericVariable *B_origin_A,
-                                  GenericVariable *scale_AB, Variable *var_A, Variable *var_B,
+        /**
+         * @brief Construct coordinate transform factor with a 7-DOF SimilarityTransformVariable
+         */
+        CoordinateTransformFactor(int id, SimilarityTransformVariable *transform_AB,
+                                  Variable *var_A, Variable *var_B,
                                   double position_sigma = 1.0,
                                   CoordinateTransformType transform_type = CoordinateTransformType::PositionOnly,
                                   double angle_sigma = -1.0)
-            : rot_AB_(rot_AB)
-            , B_origin_A_(B_origin_A)
-            , scale_AB_(scale_AB)
+            : transform_AB_(transform_AB)
+            , rot_AB_(nullptr)
             , var_A_(var_A)
             , var_B_(var_B)
             , transform_type_(transform_type)
@@ -73,11 +77,20 @@ namespace factorama
             validate_and_init(position_sigma, angle_sigma);
         }
 
+        /**
+         * @brief Convenience constructor for RotationOnly transforms using a 3-DOF RotationVariable
+         */
         CoordinateTransformFactor(int id, RotationVariable *rot_AB, Variable *var_A, Variable *var_B,
                                   double angle_sigma = 1.0)
-            : CoordinateTransformFactor(id, rot_AB, nullptr, nullptr, var_A, var_B, angle_sigma,
-                                        CoordinateTransformType::RotationOnly, angle_sigma)
+            : transform_AB_(nullptr)
+            , rot_AB_(rot_AB)
+            , var_A_(var_A)
+            , var_B_(var_B)
+            , transform_type_(CoordinateTransformType::RotationOnly)
+            , size_(3)
         {
+            id_ = id;
+            validate_and_init(angle_sigma, angle_sigma);
         }
 
         int residual_size() const override { return size_; }
@@ -96,10 +109,9 @@ namespace factorama
 
         std::vector<Variable *> variables() override
         {
-            if (transform_type_ == CoordinateTransformType::RotationOnly) {
-                return {rot_AB_, var_A_, var_B_};
-            }
-            return {rot_AB_, B_origin_A_, scale_AB_, var_A_, var_B_};
+            Variable *xform_var = transform_AB_ ? static_cast<Variable *>(transform_AB_)
+                                                : static_cast<Variable *>(rot_AB_);
+            return {xform_var, var_A_, var_B_};
         }
 
         FactorType::FactorTypeEnum type() const override { return FactorType::coordinate_transform; }
@@ -109,64 +121,37 @@ namespace factorama
     protected:
         void compute_raw_residual(Eigen::Ref<Eigen::VectorXd> result) const override
         {
-            const Eigen::Matrix3d& dcm_AB = rot_AB_->rotation();
+            const Eigen::Matrix3d& dcm_AB = transform_dcm();
 
             if (has_position()) {
-                const double scale = scale_AB_->value()[0];
                 const Eigen::Vector3d pos_A = extract_pos(var_A_);
                 const Eigen::Vector3d pos_B = extract_pos(var_B_);
-                const Eigen::Vector3d& B_origin_A = B_origin_A_->value();
-                const Eigen::Vector3d pos_A_predicted = scale * dcm_AB * pos_B + B_origin_A;
-                result.segment<3>(0) = pos_A - pos_A_predicted;
+                result.segment<3>(0) = pos_A - transform_AB_->apply(pos_B);
             }
 
             if (has_rotation()) {
                 const int rot_row = has_position() ? 3 : 0;
                 const Eigen::Matrix3d& R_A = extract_dcm(var_A_);
                 const Eigen::Matrix3d& R_B = extract_dcm(var_B_);
-                const Eigen::Matrix3d R_err = R_A * dcm_AB * R_B.transpose();
-                result.segment<3>(rot_row) = LogMapSO3(R_err);
+                result.segment<3>(rot_row) = LogMapSO3(R_A * dcm_AB * R_B.transpose());
             }
         }
 
         void compute_raw_jacobians(std::vector<Eigen::MatrixXd>& jacobians_out) const override
         {
-            const Eigen::Matrix3d& dcm_AB = rot_AB_->rotation();
+            ensure_jacobian_count(jacobians_out, 3);
 
-            if (transform_type_ == CoordinateTransformType::RotationOnly) {
-                ensure_jacobian_count(jacobians_out, 3);
-                const Eigen::Matrix3d& R_A = extract_dcm(var_A_);
-                const Eigen::Matrix3d& R_B = extract_dcm(var_B_);
-                const Eigen::Vector3d e = LogMapSO3(R_A * dcm_AB * R_B.transpose());
-                const Eigen::Matrix3d Jl_inv = compute_inverse_left_jacobian_so3(e);
-                const Eigen::Matrix3d Jr_inv = Jl_inv.transpose();
+            const Eigen::Matrix3d& dcm_AB = transform_dcm();
+            Variable *xform_var = transform_AB_ ? static_cast<Variable *>(transform_AB_)
+                                                : static_cast<Variable *>(rot_AB_);
+            const int xform_rot_col = transform_AB_ ? 3 : 0;
 
-                if (rot_AB_->is_constant()) {
-                    jacobians_out[0] = Eigen::MatrixXd();
-                } else {
-                    jacobians_out[0] = Jl_inv * R_A;
-                }
-
-                if (var_A_->is_constant()) {
-                    jacobians_out[1] = Eigen::MatrixXd();
-                } else {
-                    jacobians_out[1] = Eigen::MatrixXd::Zero(3, var_A_->size());
-                    jacobians_out[1].block<3, 3>(0, rot_col_A_) = Jl_inv;
-                }
-
-                if (var_B_->is_constant()) {
-                    jacobians_out[2] = Eigen::MatrixXd();
-                } else {
-                    jacobians_out[2] = Eigen::MatrixXd::Zero(3, var_B_->size());
-                    jacobians_out[2].block<3, 3>(0, rot_col_B_) = -Jr_inv;
-                }
-                return;
+            double scale = 1.0;
+            Eigen::Vector3d rotated_pos_B = Eigen::Vector3d::Zero();
+            if (has_position()) {
+                scale = transform_AB_->scale();
+                rotated_pos_B = dcm_AB * extract_pos(var_B_);
             }
-
-            ensure_jacobian_count(jacobians_out, 5);
-            const double scale = scale_AB_->value()[0];
-            const Eigen::Vector3d pos_B = extract_pos(var_B_);
-            const Eigen::Vector3d rotated_pos_B = dcm_AB * pos_B;
 
             Eigen::Matrix3d R_A = Eigen::Matrix3d::Identity();
             Eigen::Matrix3d Jl_inv = Eigen::Matrix3d::Identity();
@@ -179,47 +164,46 @@ namespace factorama
                 Jr_inv = Jl_inv.transpose();
             }
 
-            if (rot_AB_->is_constant()) {
+            const int rot_row = has_position() ? 3 : 0;
+
+            // Jacobian w.r.t. transform variable (SimilarityTransformVariable 7D or RotationVariable 3D)
+            if (xform_var->is_constant()) {
                 jacobians_out[0] = Eigen::MatrixXd();
             } else {
-                jacobians_out[0] = Eigen::MatrixXd::Zero(size_, 3);
-                jacobians_out[0].block<3, 3>(0, 0) = scale * skew_symmetric(rotated_pos_B);
+                jacobians_out[0] = Eigen::MatrixXd::Zero(size_, xform_var->size());
+                if (has_position()) {
+                    jacobians_out[0].block<3, 3>(0, 0) = -Eigen::Matrix3d::Identity();
+                    jacobians_out[0].block<3, 3>(0, 3) = scale * skew_symmetric(rotated_pos_B);
+                    jacobians_out[0].block<3, 1>(0, 6) = -scale * rotated_pos_B;
+                }
                 if (has_rotation()) {
-                    jacobians_out[0].block<3, 3>(3, 0) = Jl_inv * R_A;
+                    jacobians_out[0].block<3, 3>(rot_row, xform_rot_col) = Jl_inv * R_A;
                 }
             }
 
-            if (B_origin_A_->is_constant()) {
+            // Jacobian w.r.t. var_A
+            if (var_A_->is_constant()) {
                 jacobians_out[1] = Eigen::MatrixXd();
             } else {
-                jacobians_out[1] = Eigen::MatrixXd::Zero(size_, 3);
-                jacobians_out[1].block<3, 3>(0, 0) = -Eigen::Matrix3d::Identity();
-            }
-
-            if (scale_AB_->is_constant()) {
-                jacobians_out[2] = Eigen::MatrixXd();
-            } else {
-                jacobians_out[2] = Eigen::MatrixXd::Zero(size_, 1);
-                jacobians_out[2].block<3, 1>(0, 0) = -rotated_pos_B;
-            }
-
-            if (var_A_->is_constant()) {
-                jacobians_out[3] = Eigen::MatrixXd();
-            } else {
-                jacobians_out[3] = Eigen::MatrixXd::Zero(size_, var_A_->size());
-                jacobians_out[3].block<3, 3>(0, 0) = Eigen::Matrix3d::Identity();
+                jacobians_out[1] = Eigen::MatrixXd::Zero(size_, var_A_->size());
+                if (has_position()) {
+                    jacobians_out[1].block<3, 3>(0, 0) = Eigen::Matrix3d::Identity();
+                }
                 if (has_rotation()) {
-                    jacobians_out[3].block<3, 3>(3, rot_col_A_) = Jl_inv;
+                    jacobians_out[1].block<3, 3>(rot_row, rot_col_A_) = Jl_inv;
                 }
             }
 
+            // Jacobian w.r.t. var_B
             if (var_B_->is_constant()) {
-                jacobians_out[4] = Eigen::MatrixXd();
+                jacobians_out[2] = Eigen::MatrixXd();
             } else {
-                jacobians_out[4] = Eigen::MatrixXd::Zero(size_, var_B_->size());
-                jacobians_out[4].block<3, 3>(0, 0) = -scale * dcm_AB;
+                jacobians_out[2] = Eigen::MatrixXd::Zero(size_, var_B_->size());
+                if (has_position()) {
+                    jacobians_out[2].block<3, 3>(0, 0) = -scale * dcm_AB;
+                }
                 if (has_rotation()) {
-                    jacobians_out[4].block<3, 3>(3, rot_col_B_) = -Jr_inv;
+                    jacobians_out[2].block<3, 3>(rot_row, rot_col_B_) = -Jr_inv;
                 }
             }
         }
@@ -227,6 +211,11 @@ namespace factorama
     private:
         bool has_position() const { return transform_type_ != CoordinateTransformType::RotationOnly; }
         bool has_rotation() const { return transform_type_ != CoordinateTransformType::PositionOnly; }
+
+        const Eigen::Matrix3d& transform_dcm() const
+        {
+            return transform_AB_ ? transform_AB_->dcm_AB() : rot_AB_->rotation();
+        }
 
         static bool is_position_compatible(const Variable *v)
         {
@@ -258,19 +247,17 @@ namespace factorama
 
         void validate_and_init(double position_sigma, double angle_sigma)
         {
-            if (rot_AB_ == nullptr) {
-                throw std::invalid_argument("CoordinateTransformFactor: rot_AB cannot be nullptr");
+            if (transform_AB_ == nullptr && rot_AB_ == nullptr) {
+                throw std::invalid_argument("CoordinateTransformFactor: transform variable cannot be nullptr");
             }
             if (var_A_ == nullptr || var_B_ == nullptr) {
                 throw std::invalid_argument("CoordinateTransformFactor: var_A and var_B cannot be nullptr");
             }
 
             if (has_position()) {
-                if (B_origin_A_ == nullptr || B_origin_A_->size() != 3) {
-                    throw std::invalid_argument("CoordinateTransformFactor: B_origin_A must be a non-null 3D GenericVariable");
-                }
-                if (scale_AB_ == nullptr || scale_AB_->size() != 1) {
-                    throw std::invalid_argument("CoordinateTransformFactor: scale_AB must be a non-null 1D GenericVariable");
+                if (transform_AB_ == nullptr) {
+                    throw std::invalid_argument(
+                        "CoordinateTransformFactor (Position): requires SimilarityTransformVariable");
                 }
                 if (!is_position_compatible(var_A_) || !is_position_compatible(var_B_)) {
                     throw std::invalid_argument(
@@ -305,9 +292,8 @@ namespace factorama
             }
         }
 
+        SimilarityTransformVariable *transform_AB_;
         RotationVariable *rot_AB_;
-        GenericVariable *B_origin_A_;
-        GenericVariable *scale_AB_;
         Variable *var_A_;
         Variable *var_B_;
         CoordinateTransformType transform_type_;

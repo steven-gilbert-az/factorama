@@ -657,7 +657,7 @@ def _plot_between_factors(ax, factors, plot_3d):
                 is_between_factor = True
 
         # 3D Pose Position Between Factor
-        elif factor_type == FactorType.pose_position_between:
+        elif factor_type in (FactorType.pose_position_between, FactorType.pose_between):
             if len(variables) >= 2:
                 pose_var_a = variables[0]
                 pose_var_b = variables[1]

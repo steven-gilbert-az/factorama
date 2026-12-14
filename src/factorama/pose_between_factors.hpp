@@ -185,4 +185,44 @@ namespace factorama
         RotationVariable *calibration_rotation_12_;
         int size_;
     };
+
+    /**
+     * @brief Combined 6-DOF relative pose constraint between two PoseVariables
+     *
+     * Constrains both translation and rotation between pose_a and pose_b to match measured_between:
+     * - Position residual [0..2]:
+     *     local_frame=false: (pos_b_W - pos_a_W) - measured_between->pos_W()
+     *     local_frame=true:  dcm_AW * (pos_b_W - pos_a_W) - measured_between->pos_W()
+     * - Orientation residual [3..5]:
+     *     LogMapSO3(dcm_BW * dcm_AW^T * measured_between->dcm_CW())
+     */
+    class PoseBetweenFactor final : public Factor
+    {
+    public:
+        PoseBetweenFactor(int id, PoseVariable *pose_a, PoseVariable *pose_b, PoseVariable *measured_between,
+                          double position_sigma = 1.0, double angle_sigma = 1.0, bool local_frame = false);
+
+        int residual_size() const override { return size_; }
+
+        std::vector<Variable *> variables() override { return {pose_a_, pose_b_, measured_between_}; }
+
+        std::string name() const override
+        {
+            return "PoseBetweenFactor(" + pose_a_->name() + ", " + pose_b_->name() + ", " +
+                   measured_between_->name() + ")";
+        }
+
+        FactorType::FactorTypeEnum type() const override { return FactorType::pose_between; }
+
+    protected:
+        void compute_raw_residual(Eigen::Ref<Eigen::VectorXd> result) const override;
+        void compute_raw_jacobians(std::vector<Eigen::MatrixXd>& jacobians) const override;
+
+    private:
+        PoseVariable *pose_a_;
+        PoseVariable *pose_b_;
+        PoseVariable *measured_between_;
+        bool local_frame_;
+        int size_ = 6;
+    };
 } // namespace factorama

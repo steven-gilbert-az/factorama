@@ -837,25 +837,15 @@ TEST_CASE("Consolidated Integration Tests")
                                  // Create transform parameter variables with initial guesses (slightly wrong)
                                  // Rotation: start with identity rotation
                                  Eigen::Matrix3d initial_dcm = Eigen::Matrix3d::Identity();
-                                 auto rot_AB = std::make_shared<RotationVariable>(var_id++, initial_dcm);
-                                 graph.add_variable(rot_AB);
-
-                                 // Translation: start with zero translation
-                                 Eigen::Vector3d initial_B_origin_A(0.0, 0.0, 0.0);
-                                 auto B_origin_A = std::make_shared<GenericVariable>(var_id++, initial_B_origin_A);
-                                 graph.add_variable(B_origin_A);
-
-                                 // Scale: start with unit scale
-                                 Eigen::VectorXd initial_scale(1);
-                                 initial_scale << 1.0;
-                                 auto scale_AB = std::make_shared<GenericVariable>(var_id++, initial_scale);
-                                 graph.add_variable(scale_AB);
+                                 auto transform_AB = std::make_shared<SimilarityTransformVariable>(
+                                     var_id++, Eigen::Vector3d::Zero(), initial_dcm, 1.0);
+                                 graph.add_variable(transform_AB);
 
                                  // Add CoordinateTransformFactor for each keypoint correspondence
                                  double sigma = 0.1; // Match the noise level we added
                                  for (size_t i = 0; i < landmarks_A.size(); ++i) {
                                      auto transform_factor = std::make_shared<CoordinateTransformFactor>(
-                                         factor_id++, rot_AB.get(), B_origin_A.get(), scale_AB.get(),
+                                         factor_id++, transform_AB.get(),
                                          landmarks_A[i].get(), landmarks_B[i].get(), sigma);
                                      graph.add_factor(transform_factor);
                                  }
@@ -992,33 +982,21 @@ TEST_CASE("CoordinateTransformFactor: Integration test with ground truth compari
         graph.add_variable(lm_B);
     }
 
-    // Create transform parameter variables with initial guesses (identity/zero/unit)
-    // Rotation: start with identity rotation
-    Eigen::Matrix3d initial_dcm = Eigen::Matrix3d::Identity();
-    auto rot_AB = std::make_shared<RotationVariable>(var_id++, initial_dcm);
-    graph.add_variable(rot_AB);
-
-    // Translation: start with zero translation
-    Eigen::Vector3d initial_B_origin_A(0.0, 0.0, 0.0);
-    auto B_origin_A = std::make_shared<GenericVariable>(var_id++, initial_B_origin_A);
-    graph.add_variable(B_origin_A);
-
-    // Scale: start with unit scale
-    Eigen::VectorXd initial_scale(1);
-    initial_scale << 1.0;
-    auto scale_AB = std::make_shared<GenericVariable>(var_id++, initial_scale);
-    graph.add_variable(scale_AB);
+    // Create 7-DOF SimilarityTransformVariable with identity/zero/unit initial guess
+    auto transform_AB = std::make_shared<SimilarityTransformVariable>(
+        var_id++, Eigen::Vector3d::Zero(), Eigen::Matrix3d::Identity(), 1.0);
+    graph.add_variable(transform_AB);
 
     std::cout << "\nInitial guesses:" << std::endl;
-    std::cout << "  Rotation DCM:\n" << rot_AB->rotation() << std::endl;
-    std::cout << "  Translation: " << B_origin_A->value().transpose() << std::endl;
-    std::cout << "  Scale: " << scale_AB->value()[0] << std::endl;
+    std::cout << "  Rotation DCM:\n" << transform_AB->rotation() << std::endl;
+    std::cout << "  Translation: " << transform_AB->translation().transpose() << std::endl;
+    std::cout << "  Scale: " << transform_AB->scale() << std::endl;
 
     // Add CoordinateTransformFactor for each keypoint correspondence
     double sigma = 0.05; // Slightly larger than noise to account for uncertainty
     for (size_t i = 0; i < landmarks_A.size(); ++i) {
         auto transform_factor =
-            std::make_shared<CoordinateTransformFactor>(factor_id++, rot_AB.get(), B_origin_A.get(), scale_AB.get(),
+            std::make_shared<CoordinateTransformFactor>(factor_id++, transform_AB.get(),
                                                         landmarks_A[i].get(), landmarks_B[i].get(), sigma);
         graph.add_factor(transform_factor);
     }
@@ -1047,9 +1025,9 @@ TEST_CASE("CoordinateTransformFactor: Integration test with ground truth compari
     std::cout << "\nFinal residual norm: " << optimizer.current_stats_.residual_norm << std::endl;
 
     // Extract optimized transform parameters
-    Eigen::Matrix3d est_dcm_AB = rot_AB->rotation();
-    Eigen::Vector3d est_B_origin_A = B_origin_A->value();
-    double est_scale = scale_AB->value()[0];
+    Eigen::Matrix3d est_dcm_AB = transform_AB->rotation();
+    Eigen::Vector3d est_B_origin_A = transform_AB->translation();
+    double est_scale = transform_AB->scale();
 
     std::cout << "\nOptimized transform:" << std::endl;
     std::cout << "  Rotation DCM:\n" << est_dcm_AB << std::endl;
