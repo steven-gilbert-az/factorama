@@ -1,4 +1,5 @@
 #pragma once
+#include <atomic>
 #include <cstddef>
 
 #include "factorama/factor_graph.hpp"
@@ -27,7 +28,8 @@ namespace factorama
         SINGULAR_HESSIAN, ///< Hessian matrix is singular (not invertible)
         ILL_CONDITIONED,  ///< Hessian matrix is ill-conditioned (nearly singular)
         DIVERGED,         ///< Optimization diverged (residual growing)
-        FAILED            ///< Generic failure (e.g., factorization or solve failed)
+        FAILED,           ///< Generic failure (e.g., factorization or solve failed)
+        STOPPED           ///< Optimization stopped early via external stop_flag
     };
 
     /**
@@ -72,6 +74,10 @@ namespace factorama
         // Run all max_num_iterations steps without stopping early on convergence or divergence.
         // Hard solver failures (singular Hessian, failed factorization) still stop the run.
         bool force_all_iterations = false;
+
+        // Optional external cancellation flag checked before each iteration and LM retry.
+        // Non-owning: when non-null, the pointed-to atomic must outlive optimize().
+        const std::atomic<bool>* stop_flag = nullptr;
     };
 
     /**
@@ -175,6 +181,10 @@ namespace factorama
 
     private:
         bool should_log() const { return settings_.verbose && log_stream_ != nullptr; }
+        bool stop_requested() const
+        {
+            return settings_.stop_flag != nullptr && settings_.stop_flag->load(std::memory_order_relaxed);
+        }
         std::ostream *log_stream_ = &std::cout;
 
         // ---- Core Settings and Graph ----

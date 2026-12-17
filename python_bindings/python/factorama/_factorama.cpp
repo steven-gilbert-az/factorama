@@ -412,7 +412,8 @@ PYBIND11_MODULE(_factorama, m) {
         .value("SINGULAR_HESSIAN", factorama::OptimizerStatus::SINGULAR_HESSIAN)
         .value("ILL_CONDITIONED", factorama::OptimizerStatus::ILL_CONDITIONED)
         .value("DIVERGED", factorama::OptimizerStatus::DIVERGED)
-        .value("FAILED", factorama::OptimizerStatus::FAILED);
+        .value("FAILED", factorama::OptimizerStatus::FAILED)
+        .value("STOPPED", factorama::OptimizerStatus::STOPPED);
 
     py::class_<factorama::OptimizerSettings>(m, "OptimizerSettings")
         .def(py::init<>())

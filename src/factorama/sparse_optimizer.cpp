@@ -222,6 +222,14 @@ namespace factorama
 
         // Main optimization loop (following SPARSE METHOD 2 pattern)
         for (size_t i = 0; i < settings_.max_num_iterations; ++i) {
+            if (stop_requested()) {
+                current_stats_.status = OptimizerStatus::STOPPED;
+                if (should_log()) {
+                    *log_stream_ << "[SparseOptimizer] Stopped early via stop_flag before iteration " << i << ".\n";
+                }
+                break;
+            }
+
             bool verbose_iteration = should_log() && (i < 2 || i == settings_.max_num_iterations - 1);
 
             if (verbose_iteration) {
@@ -247,7 +255,10 @@ namespace factorama
                 break;
             }
 
-            // Check if step failed due to matrix issues
+            // Check if step stopped early or failed due to matrix issues
+            if (current_stats_.status == OptimizerStatus::STOPPED) {
+                break;
+            }
             if (current_stats_.status == OptimizerStatus::SINGULAR_HESSIAN ||
                 current_stats_.status == OptimizerStatus::ILL_CONDITIONED ||
                 current_stats_.status == OptimizerStatus::FAILED) {
@@ -402,6 +413,10 @@ namespace factorama
 
         // Levenberg-Marquardt loop: try different damping values until we get improvement
         while (!step_accepted && lm_attempts < max_lm_attempts) {
+            if (stop_requested()) {
+                break;
+            }
+
             // Step 2: Update the damping: H = J^T J + λI
             const double lambda_delta = current_stats_.damping_parameter - applied_lambda;
             if (lambda_delta != 0.0) {
@@ -507,8 +522,21 @@ namespace factorama
             }
         }
 
-        // If no step was accepted, we're done (convergence or failure)
+        // If no step was accepted, we're done (stopped, convergence, or failure)
         if (!step_accepted) {
+            if (stop_requested()) {
+                current_stats_.valid = true;
+                current_stats_.status = OptimizerStatus::STOPPED;
+                if (lm_attempts > 0) {
+                    graph_->compute_full_residual_vector(residual1_);
+                    residual1_valid_ = true;
+                }
+                if (should_log()) {
+                    *log_stream_ << "[LM] Stopped early via stop_flag.\n";
+                }
+                return;
+            }
+
             if (settings_.force_all_iterations) {
                 // Keep running through max_num_iterations: reset damping so the next
                 // iteration can attempt a fresh step instead of staying pinned at max_lambda.

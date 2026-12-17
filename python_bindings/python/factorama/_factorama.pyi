@@ -596,8 +596,9 @@ class OptimizerStatus:
     ILL_CONDITIONED: typing.ClassVar[OptimizerStatus]  # value = <OptimizerStatus.ILL_CONDITIONED: 3>
     RUNNING: typing.ClassVar[OptimizerStatus]  # value = <OptimizerStatus.RUNNING: 1>
     SINGULAR_HESSIAN: typing.ClassVar[OptimizerStatus]  # value = <OptimizerStatus.SINGULAR_HESSIAN: 2>
+    STOPPED: typing.ClassVar[OptimizerStatus]  # value = <OptimizerStatus.STOPPED: 6>
     SUCCESS: typing.ClassVar[OptimizerStatus]  # value = <OptimizerStatus.SUCCESS: 0>
-    __members__: typing.ClassVar[dict[str, OptimizerStatus]]  # value = {'SUCCESS': <OptimizerStatus.SUCCESS: 0>, 'RUNNING': <OptimizerStatus.RUNNING: 1>, 'SINGULAR_HESSIAN': <OptimizerStatus.SINGULAR_HESSIAN: 2>, 'ILL_CONDITIONED': <OptimizerStatus.ILL_CONDITIONED: 3>, 'DIVERGED': <OptimizerStatus.DIVERGED: 4>, 'FAILED': <OptimizerStatus.FAILED: 5>}
+    __members__: typing.ClassVar[dict[str, OptimizerStatus]]  # value = {'SUCCESS': <OptimizerStatus.SUCCESS: 0>, 'RUNNING': <OptimizerStatus.RUNNING: 1>, 'SINGULAR_HESSIAN': <OptimizerStatus.SINGULAR_HESSIAN: 2>, 'ILL_CONDITIONED': <OptimizerStatus.ILL_CONDITIONED: 3>, 'DIVERGED': <OptimizerStatus.DIVERGED: 4>, 'FAILED': <OptimizerStatus.FAILED: 5>, 'STOPPED': <OptimizerStatus.STOPPED: 6>}
     def __eq__(self, other: typing.Any) -> bool:
         ...
     def __getstate__(self) -> int:

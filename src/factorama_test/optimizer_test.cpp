@@ -1,3 +1,4 @@
+#include <atomic>
 #include <sstream>
 #include <catch2/catch_test_macros.hpp>
 #include <cmath>
@@ -365,5 +366,100 @@ TEST_CASE("SparseOptimizer selected-inverse and cross-variable covariance match 
             const Eigen::MatrixXd expected_ab = Sigma_dense.block(pa.index, pb.index, pa.dim, pb.dim);
             REQUIRE((cov_ab - expected_ab).norm() < 1e-8);
         }
+    }
+}
+
+TEST_CASE("SparseOptimizer stop_flag cancels cleanly", "[optimizer][stop_flag]")
+{
+    auto build_simple_graph = []() {
+        auto graph = std::make_shared<FactorGraph>();
+        std::vector<Eigen::Matrix<double, 6, 1>> gt_camera_poses;
+        std::vector<Eigen::Vector3d> gt_landmark_positions;
+        CreateSimpleScenario(gt_camera_poses, gt_landmark_positions);
+        *graph = CreateGraphWithLandmarks(gt_camera_poses, gt_landmark_positions, true, false, true, 0.04, 1.0);
+        graph->finalize_structure();
+        return graph;
+    };
+
+    for (OptimizerMethod method : {OptimizerMethod::GaussNewton, OptimizerMethod::LevenbergMarquardt}) {
+        // Pre-set stop_flag stops before iteration 0 without modifying variables
+        auto graph = build_simple_graph();
+        const Eigen::VectorXd initial_values = graph->get_variable_vector();
+
+        std::atomic<bool> stop{true};
+        OptimizerSettings settings;
+        settings.method = method;
+        settings.max_num_iterations = 20;
+        settings.stop_flag = &stop;
+
+        SparseOptimizer opt;
+        opt.setup(graph, settings);
+        opt.optimize();
+
+        REQUIRE(opt.current_stats_.valid);
+        REQUIRE(opt.current_stats_.status == OptimizerStatus::STOPPED);
+        REQUIRE(opt.current_stats_.current_iteration == 0);
+        REQUIRE((graph->get_variable_vector() - initial_values).norm() == 0.0);
+
+        // Clearing stop_flag allows normal convergence
+        stop.store(false);
+        opt.setup(graph, settings);
+        opt.optimize();
+
+        REQUIRE(opt.current_stats_.valid);
+        REQUIRE(opt.current_stats_.status == OptimizerStatus::SUCCESS);
+        REQUIRE(opt.current_stats_.current_iteration > 0);
+        REQUIRE(opt.current_stats_.residual_norm < opt.initial_stats_.residual_norm);
+    }
+
+    // Mid-solve cancellation: trip stop_flag during the 2nd Jacobian evaluation
+    class TriggerStopFactor : public Factor
+    {
+    public:
+        TriggerStopFactor(int id, std::shared_ptr<Variable> var, std::atomic<bool>& flag, int trigger_call)
+            : var_(std::move(var)), flag_(flag), trigger_call_(trigger_call)
+        {
+            id_ = id;
+        }
+        int residual_size() const override { return var_->size(); }
+        FactorType::FactorTypeEnum type() const override { return FactorType::custom; }
+        std::vector<std::shared_ptr<Variable>> variables() override { return {var_}; }
+        void compute_raw_residual(Eigen::Ref<Eigen::VectorXd> result) const override { result = var_->value(); }
+        void compute_raw_jacobians(std::vector<Eigen::MatrixXd>& jacobians) const override
+        {
+            if (++calls_ >= trigger_call_) {
+                flag_.store(true, std::memory_order_relaxed);
+            }
+            jacobians = {Eigen::MatrixXd::Identity(var_->size(), var_->size())};
+        }
+
+    private:
+        std::shared_ptr<Variable> var_;
+        std::atomic<bool>& flag_;
+        int trigger_call_;
+        mutable int calls_ = 0;
+    };
+
+    for (OptimizerMethod method : {OptimizerMethod::GaussNewton, OptimizerMethod::LevenbergMarquardt}) {
+        auto graph = std::make_shared<FactorGraph>();
+        auto v = graph->emplace_variable<GenericVariable>(Eigen::Vector3d(10.0, -5.0, 2.0));
+        std::atomic<bool> stop{false};
+        graph->add_factor(std::make_shared<TriggerStopFactor>(AUTO_ID, v, stop, 2));
+        graph->finalize_structure();
+
+        OptimizerSettings settings;
+        settings.method = method;
+        settings.max_num_iterations = 20;
+        settings.force_all_iterations = true;
+        settings.stop_flag = &stop;
+
+        SparseOptimizer opt;
+        opt.setup(graph, settings);
+        opt.optimize();
+
+        REQUIRE(opt.current_stats_.valid);
+        REQUIRE(opt.current_stats_.status == OptimizerStatus::STOPPED);
+        REQUIRE(opt.current_stats_.current_iteration >= 1);
+        REQUIRE(opt.current_stats_.current_iteration < 20);
     }
 }

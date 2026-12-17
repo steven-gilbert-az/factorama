@@ -367,6 +367,8 @@ namespace
             return "DIVERGED";
         case OptimizerStatus::FAILED:
             return "FAILED";
+        case OptimizerStatus::STOPPED:
+            return "STOPPED";
         }
         return "UNKNOWN";
     }
