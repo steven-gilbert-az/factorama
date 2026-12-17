@@ -22,6 +22,9 @@ namespace factorama
         constexpr int kDenseAlwaysPrimaryDof = 180;
         constexpr double kDenseDensityThreshold = 0.20;
 
+        // Avoid waking worker threads when landmark count is too small to amortize barrier cost
+        constexpr size_t kMinLandmarksForParallel = 400;
+
         bool is_eliminable_candidate(const Variable& var)
         {
             const auto type = var.type();
@@ -188,10 +191,14 @@ namespace factorama
         primary_dof_ = 0;
         eliminated_dof_ = 0;
         reduced_nnz_ = 0;
+        max_incidences_ = 0;
         primary_vars_.clear();
+        primary_diag_s_block_idx_.clear();
         elim_vars_.clear();
         fast_bearing_entries_.clear();
+        lm_fast_bearing_offsets_.clear();
         factor_entries_.clear();
+        worker_scratch_.clear();
         S_.resize(0, 0);
         H_pp_values_.clear();
         s_diag_val_idx_.clear();
@@ -327,8 +334,9 @@ namespace factorama
         };
 
         // Ensure every primary diagonal block exists in S_ (needed for LM damping +lambda*I)
+        primary_diag_s_block_idx_.resize(primary_vars_.size());
         for (int p = 0; p < static_cast<int>(primary_vars_.size()); ++p) {
-            register_s_block(p, p);
+            primary_diag_s_block_idx_[static_cast<size_t>(p)] = register_s_block(p, p);
         }
 
         factor_entries_.reserve(factors.size());
@@ -465,6 +473,7 @@ namespace factorama
                     FastBearingEntry fb;
                     fb.factor = entry.factor;
                     fb.row_base = entry.row_base;
+                    fb.p_idx = entry.primaries[0].p_idx;
                     fb.p_col = entry.primaries[0].p_col;
                     fb.elim_idx = entry.elim_idx;
                     fb.elim_slot = entry.primaries[0].elim_slot;
@@ -482,6 +491,23 @@ namespace factorama
             general_entries.push_back(std::move(entry));
         }
         factor_entries_ = std::move(general_entries);
+
+        // Group fast bearing entries by landmark so parallel assembly owns disjoint landmarks
+        std::sort(fast_bearing_entries_.begin(), fast_bearing_entries_.end(),
+                  [](const FastBearingEntry& a, const FastBearingEntry& b) {
+                      if (a.elim_idx != b.elim_idx) {
+                          return a.elim_idx < b.elim_idx;
+                      }
+                      return a.p_idx < b.p_idx;
+                  });
+
+        lm_fast_bearing_offsets_.assign(elim_vars_.size() + 1, 0);
+        for (const auto& fb : fast_bearing_entries_) {
+            lm_fast_bearing_offsets_[static_cast<size_t>(fb.elim_idx + 1)]++;
+        }
+        for (size_t l = 0; l < elim_vars_.size(); ++l) {
+            lm_fast_bearing_offsets_[l + 1] += lm_fast_bearing_offsets_[l];
+        }
 
         // Step 5: Choose dense vs. sparse reduced solver based on size & lower-triangle density
         size_t total_block_entries = 0;
@@ -545,16 +571,42 @@ namespace factorama
         b_p_.resize(primary_dof_);
         g_s_.resize(primary_dof_);
         dx_p_.resize(primary_dof_);
-        W_6x3_scratch_.resize(max_incidences);
-        W_scratch_.resize(max_incidences);
+        max_incidences_ = max_incidences;
         J_p_scratch_.resize(max_factor_primaries);
+        ensure_worker_scratch(1);
 
         can_use_schur_ = true;
         timings_.prepare_s += std::chrono::duration<double>(std::chrono::steady_clock::now() - t_prep0).count();
         return true;
     }
 
-    void SchurSolver::assemble(const Eigen::SparseMatrix<double>& J, const Eigen::VectorXd& residual)
+    void SchurSolver::ensure_worker_scratch(size_t num_workers)
+    {
+        num_workers = std::max<size_t>(1, num_workers);
+        const size_t prev_size = worker_scratch_.size();
+        if (prev_size >= num_workers) {
+            return;
+        }
+        worker_scratch_.resize(num_workers);
+        for (size_t w = prev_size; w < num_workers; ++w) {
+            auto& ws = worker_scratch_[w];
+            ws.W_6x3.resize(max_incidences_);
+            ws.W_dyn.resize(max_incidences_);
+            if (w > 0) {
+                ws.vec_p.resize(primary_dof_);
+                ws.H_pp_diag_6x6.resize(primary_vars_.size());
+                if (use_dense_reduced_) {
+                    ws.dense_mat.resize(primary_dof_, primary_dof_);
+                } else {
+                    ws.sparse_vals.resize(static_cast<size_t>(S_.nonZeros()), 0.0);
+                }
+            }
+        }
+    }
+
+    void SchurSolver::assemble(const Eigen::SparseMatrix<double>& J,
+                               const Eigen::VectorXd& residual,
+                               ParallelExecutor* executor)
     {
         const auto t0 = std::chrono::steady_clock::now();
 
@@ -565,18 +617,17 @@ namespace factorama
         }
         b_p_.setZero();
 
-        for (auto& lm : elim_vars_) {
-            if (lm.fast_6x3) {
-                lm.H_ll_3.setZero();
-                lm.b_l_3.setZero();
-                for (auto& E : lm.E_6x3) {
-                    E.setZero();
-                }
-            } else {
-                lm.H_ll.setZero();
-                lm.b_l.setZero();
-                for (auto& E : lm.E_blocks) {
-                    E.setZero();
+        const bool use_parallel =
+            (executor != nullptr && executor->num_workers() > 1 && elim_vars_.size() >= kMinLandmarksForParallel);
+        const size_t num_workers = use_parallel ? executor->num_workers() : 1;
+        ensure_worker_scratch(num_workers);
+
+        if (use_parallel) {
+            for (size_t w = 1; w < num_workers; ++w) {
+                auto& ws = worker_scratch_[w];
+                ws.vec_p.setZero();
+                for (auto& d6 : ws.H_pp_diag_6x6) {
+                    d6.setZero();
                 }
             }
         }
@@ -584,48 +635,104 @@ namespace factorama
         const double* j_vals = J.valuePtr();
         const double* r_vals = residual.data();
 
-        // Fast packed loop for 3D bearing observations (3-residual, 6-DOF pose, 3-DOF landmark)
-        for (const auto& fb : fast_bearing_entries_) {
-            if (!fb.factor->is_enabled()) {
-                continue;
-            }
+        // Parallel landmark-grouped assembly: each worker owns a disjoint slice of landmarks
+        // (zero locks on H_ll/b_l/E) and accumulates pose diagonal 6x6 blocks into L1-resident scratch.
+        run_parallel_for(executor, elim_vars_.size(), kMinLandmarksForParallel,
+                         [&](size_t w, size_t begin, size_t end) {
+                             Eigen::VectorXd& b_p_target = (w == 0) ? b_p_ : worker_scratch_[w].vec_p;
+                             std::vector<Mat66>* diag_target = (w == 0) ? nullptr : &worker_scratch_[w].H_pp_diag_6x6;
 
-            Mat36 Jp;
-            for (int c = 0; c < 6; ++c) {
-                const double* src = j_vals + fb.j_p_col_base[c];
-                Jp(0, c) = src[0];
-                Jp(1, c) = src[1];
-                Jp(2, c) = src[2];
-            }
-            Eigen::Matrix3d Jl;
-            for (int c = 0; c < 3; ++c) {
-                const double* src = j_vals + fb.j_l_col_base[c];
-                Jl(0, c) = src[0];
-                Jl(1, c) = src[1];
-                Jl(2, c) = src[2];
-            }
+                             for (size_t l = begin; l < end; ++l) {
+                                 auto& lm = elim_vars_[l];
+                                 if (lm.fast_6x3) {
+                                     lm.H_ll_3.setZero();
+                                     lm.b_l_3.setZero();
+                                     for (auto& E : lm.E_6x3) {
+                                         E.setZero();
+                                     }
+                                 } else {
+                                     lm.H_ll.setZero();
+                                     lm.b_l.setZero();
+                                     for (auto& E : lm.E_blocks) {
+                                         E.setZero();
+                                     }
+                                 }
 
-            const Eigen::Map<const Eigen::Vector3d> r3(r_vals + fb.row_base);
-            b_p_.segment<6>(fb.p_col).noalias() -= Jp.transpose() * r3;
+                                 const int fb_begin = lm_fast_bearing_offsets_[l];
+                                 const int fb_end = lm_fast_bearing_offsets_[l + 1];
+                                 for (int idx = fb_begin; idx < fb_end; ++idx) {
+                                     const auto& fb = fast_bearing_entries_[static_cast<size_t>(idx)];
+                                     if (!fb.factor->is_enabled()) {
+                                         continue;
+                                     }
 
-            if (use_dense_reduced_) {
-                H_pp_dense_.block<6, 6>(fb.p_col, fb.p_col).noalias() += Jp.transpose() * Jp;
-            } else {
-                const Mat66 Hpp = Jp.transpose() * Jp;
-                const auto& blk = s_blocks_[static_cast<size_t>(fb.s_block_idx)];
-                for (int c = 0; c < 6; ++c) {
-                    double* dst = H_pp_values_.data() + blk.col_val_base[static_cast<size_t>(c)];
-                    const double* src = Hpp.col(c).data();
-                    for (int r = 0; r < 6; ++r) {
-                        dst[r] += src[r];
+                                     Mat36 Jp;
+                                     for (int c = 0; c < 6; ++c) {
+                                         const double* src = j_vals + fb.j_p_col_base[c];
+                                         Jp(0, c) = src[0];
+                                         Jp(1, c) = src[1];
+                                         Jp(2, c) = src[2];
+                                     }
+                                     Eigen::Matrix3d Jl;
+                                     for (int c = 0; c < 3; ++c) {
+                                         const double* src = j_vals + fb.j_l_col_base[c];
+                                         Jl(0, c) = src[0];
+                                         Jl(1, c) = src[1];
+                                         Jl(2, c) = src[2];
+                                     }
+
+                                     const Eigen::Map<const Eigen::Vector3d> r3(r_vals + fb.row_base);
+                                     b_p_target.segment<6>(fb.p_col).noalias() -= Jp.transpose() * r3;
+
+                                     if (w == 0) {
+                                         if (use_dense_reduced_) {
+                                             H_pp_dense_.block<6, 6>(fb.p_col, fb.p_col).noalias() += Jp.transpose() * Jp;
+                                         } else {
+                                             const Mat66 Hpp = Jp.transpose() * Jp;
+                                             const auto& blk = s_blocks_[static_cast<size_t>(fb.s_block_idx)];
+                                             for (int c = 0; c < 6; ++c) {
+                                                 double* dst = H_pp_values_.data() + blk.col_val_base[static_cast<size_t>(c)];
+                                                 const double* src = Hpp.col(c).data();
+                                                 for (int r = 0; r < 6; ++r) {
+                                                     dst[r] += src[r];
+                                                 }
+                                             }
+                                         }
+                                     } else {
+                                         (*diag_target)[static_cast<size_t>(fb.p_idx)].noalias() += Jp.transpose() * Jp;
+                                     }
+
+                                     lm.H_ll_3.noalias() += Jl.transpose() * Jl;
+                                     lm.b_l_3.noalias() -= Jl.transpose() * r3;
+                                     lm.E_6x3[static_cast<size_t>(fb.elim_slot)].noalias() += Jp.transpose() * Jl;
+                                 }
+                             }
+                         });
+
+        if (use_parallel) {
+            for (size_t w = 1; w < num_workers; ++w) {
+                const auto& ws = worker_scratch_[w];
+                b_p_ += ws.vec_p;
+                for (size_t p = 0; p < primary_vars_.size(); ++p) {
+                    if (primary_vars_[p].dim != 6) {
+                        continue;
+                    }
+                    const Mat66& Hpp = ws.H_pp_diag_6x6[p];
+                    if (use_dense_reduced_) {
+                        const int p_col = primary_vars_[p].p_col;
+                        H_pp_dense_.block<6, 6>(p_col, p_col) += Hpp;
+                    } else {
+                        const auto& blk = s_blocks_[static_cast<size_t>(primary_diag_s_block_idx_[p])];
+                        for (int c = 0; c < 6; ++c) {
+                            double* dst = H_pp_values_.data() + blk.col_val_base[static_cast<size_t>(c)];
+                            const double* src = Hpp.col(c).data();
+                            for (int r = 0; r < 6; ++r) {
+                                dst[r] += src[r];
+                            }
+                        }
                     }
                 }
             }
-
-            auto& lm = elim_vars_[static_cast<size_t>(fb.elim_idx)];
-            lm.H_ll_3.noalias() += Jl.transpose() * Jl;
-            lm.b_l_3.noalias() -= Jl.transpose() * r3;
-            lm.E_6x3[static_cast<size_t>(fb.elim_slot)].noalias() += Jp.transpose() * Jl;
         }
 
         // General dynamic-size path for all other factor types
@@ -689,7 +796,8 @@ namespace factorama
     SchurSolveStatus SchurSolver::solve(double lambda,
                                         Eigen::VectorXd& dx_out,
                                         double* min_diag_out,
-                                        double* max_diag_out)
+                                        double* max_diag_out,
+                                        ParallelExecutor* executor)
     {
         timings_.valid = true;
         timings_.solve_calls++;
@@ -713,102 +821,166 @@ namespace factorama
         }
         g_s_ = b_p_;
 
+        const bool use_parallel_elim =
+            (executor != nullptr && executor->num_workers() > 1 && elim_vars_.size() >= kMinLandmarksForParallel);
+        const size_t num_workers = use_parallel_elim ? executor->num_workers() : 1;
+        ensure_worker_scratch(num_workers);
+
+        // Step 2: Eliminate each landmark block independently (parallelized across landmarks)
+        run_parallel_for(executor, elim_vars_.size(), kMinLandmarksForParallel,
+                         [&](size_t w, size_t begin, size_t end) {
+                             auto& ws = worker_scratch_[w];
+                             ws.min_diag = std::numeric_limits<double>::max();
+                             ws.max_diag = 0.0;
+                             ws.singular = false;
+
+                             Eigen::MatrixXd* dense_target = nullptr;
+                             double* sparse_target = nullptr;
+                             Eigen::VectorXd& g_target = (w == 0) ? g_s_ : ws.vec_p;
+
+                             if (w == 0) {
+                                 dense_target = use_dense_reduced_ ? &S_dense_ : nullptr;
+                                 sparse_target = use_dense_reduced_ ? nullptr : s_vals;
+                             } else {
+                                 ws.vec_p.setZero();
+                                 if (use_dense_reduced_) {
+                                     for (int c = 0; c < primary_dof_; ++c) {
+                                         ws.dense_mat.col(c).tail(primary_dof_ - c).setZero();
+                                     }
+                                     dense_target = &ws.dense_mat;
+                                 } else {
+                                     std::fill(ws.sparse_vals.begin(), ws.sparse_vals.end(), 0.0);
+                                     sparse_target = ws.sparse_vals.data();
+                                 }
+                             }
+
+                             for (size_t l = begin; l < end; ++l) {
+                                 auto& lm = elim_vars_[l];
+                                 const size_t k = lm.incident_primaries.size();
+
+                                 if (lm.fast_6x3) {
+                                     Eigen::Matrix3d C = lm.H_ll_3;
+                                     if (lambda != 0.0) {
+                                         C(0, 0) += lambda;
+                                         C(1, 1) += lambda;
+                                         C(2, 2) += lambda;
+                                     }
+                                     if (!invert_spd_3x3(C, lm.C_inv_3, ws.min_diag, ws.max_diag)) {
+                                         ws.singular = true;
+                                         return;
+                                     }
+
+                                     for (size_t a = 0; a < k; ++a) {
+                                         ws.W_6x3[a].noalias() = lm.E_6x3[a] * lm.C_inv_3;
+                                         g_target.segment<6>(lm.incident_p_cols[a]).noalias() -=
+                                             ws.W_6x3[a] * lm.b_l_3;
+                                     }
+
+                                     if (use_dense_reduced_) {
+                                         for (size_t a = 0; a < k; ++a) {
+                                             const int row_col = lm.incident_p_cols[a];
+                                             const Mat63& Wa = ws.W_6x3[a];
+                                             for (size_t b = 0; b <= a; ++b) {
+                                                 const int col_col = lm.incident_p_cols[b];
+                                                 dense_target->block<6, 6>(row_col, col_col).noalias() -=
+                                                     Wa * lm.E_6x3[b].transpose();
+                                             }
+                                         }
+                                     } else {
+                                         size_t pair_cursor = 0;
+                                         for (size_t a = 0; a < k; ++a) {
+                                             const Mat63& Wa = ws.W_6x3[a];
+                                             for (size_t b = 0; b <= a; ++b) {
+                                                 const Mat66 upd = Wa * lm.E_6x3[b].transpose();
+                                                 const auto& blk =
+                                                     s_blocks_[static_cast<size_t>(lm.pair_s_block_indices[pair_cursor++])];
+                                                 for (int c = 0; c < 6; ++c) {
+                                                     double* dst = sparse_target + blk.col_val_base[static_cast<size_t>(c)];
+                                                     const double* src = upd.col(c).data();
+                                                     for (int r = 0; r < 6; ++r) {
+                                                         dst[r] -= src[r];
+                                                     }
+                                                 }
+                                             }
+                                         }
+                                     }
+                                     continue;
+                                 }
+
+                                 // General dynamic-size elimination path
+                                 ws.mat_dyn = lm.H_ll;
+                                 if (lambda != 0.0) {
+                                     for (int d = 0; d < lm.dim; ++d) {
+                                         ws.mat_dyn(d, d) += lambda;
+                                     }
+                                 }
+
+                                 if (!invert_spd_block(ws.mat_dyn, lm.C_inv, ws.min_diag, ws.max_diag)) {
+                                     ws.singular = true;
+                                     return;
+                                 }
+
+                                 for (size_t a = 0; a < k; ++a) {
+                                     ws.W_dyn[a].noalias() = lm.E_blocks[a] * lm.C_inv;
+                                     const auto& p_info = primary_vars_[static_cast<size_t>(lm.incident_primaries[a])];
+                                     g_target.segment(p_info.p_col, p_info.dim).noalias() -= ws.W_dyn[a] * lm.b_l;
+                                 }
+
+                                 if (use_dense_reduced_) {
+                                     for (size_t a = 0; a < k; ++a) {
+                                         const auto& pa = primary_vars_[static_cast<size_t>(lm.incident_primaries[a])];
+                                         for (size_t b = 0; b <= a; ++b) {
+                                             const auto& pb = primary_vars_[static_cast<size_t>(lm.incident_primaries[b])];
+                                             dense_target->block(pa.p_col, pb.p_col, pa.dim, pb.dim).noalias() -=
+                                                 ws.W_dyn[a] * lm.E_blocks[b].transpose();
+                                         }
+                                     }
+                                 } else {
+                                     size_t pair_cursor = 0;
+                                     for (size_t a = 0; a < k; ++a) {
+                                         for (size_t b = 0; b <= a; ++b) {
+                                             ws.mat_dyn.noalias() = ws.W_dyn[a] * lm.E_blocks[b].transpose();
+                                             const auto& blk =
+                                                 s_blocks_[static_cast<size_t>(lm.pair_s_block_indices[pair_cursor++])];
+                                             for (int c = 0; c < blk.cols; ++c) {
+                                                 double* dst = sparse_target + blk.col_val_base[static_cast<size_t>(c)];
+                                                 const double* src = ws.mat_dyn.col(c).data();
+                                                 for (int r = 0; r < blk.rows; ++r) {
+                                                     dst[r] -= src[r];
+                                                 }
+                                             }
+                                         }
+                                     }
+                                 }
+                             }
+                         });
+
         double min_diag = std::numeric_limits<double>::max();
         double max_diag = 0.0;
-
-        // Step 2: Eliminate each landmark block independently
-        for (auto& lm : elim_vars_) {
-            const size_t k = lm.incident_primaries.size();
-
-            if (lm.fast_6x3) {
-                Eigen::Matrix3d C = lm.H_ll_3;
-                if (lambda != 0.0) {
-                    C(0, 0) += lambda;
-                    C(1, 1) += lambda;
-                    C(2, 2) += lambda;
-                }
-                if (!invert_spd_3x3(C, lm.C_inv_3, min_diag, max_diag)) {
-                    if (min_diag_out) *min_diag_out = 0.0;
-                    if (max_diag_out) *max_diag_out = max_diag;
-                    return SchurSolveStatus::SINGULAR;
-                }
-
-                for (size_t a = 0; a < k; ++a) {
-                    W_6x3_scratch_[a].noalias() = lm.E_6x3[a] * lm.C_inv_3;
-                    g_s_.segment<6>(lm.incident_p_cols[a]).noalias() -= W_6x3_scratch_[a] * lm.b_l_3;
-                }
-
-                if (use_dense_reduced_) {
-                    for (size_t a = 0; a < k; ++a) {
-                        const int row_col = lm.incident_p_cols[a];
-                        const Mat63& Wa = W_6x3_scratch_[a];
-                        for (size_t b = 0; b <= a; ++b) {
-                            const int col_col = lm.incident_p_cols[b];
-                            S_dense_.block<6, 6>(row_col, col_col).noalias() -= Wa * lm.E_6x3[b].transpose();
-                        }
-                    }
-                } else {
-                    size_t pair_cursor = 0;
-                    for (size_t a = 0; a < k; ++a) {
-                        const Mat63& Wa = W_6x3_scratch_[a];
-                        for (size_t b = 0; b <= a; ++b) {
-                            const Mat66 upd = Wa * lm.E_6x3[b].transpose();
-                            const auto& blk = s_blocks_[static_cast<size_t>(lm.pair_s_block_indices[pair_cursor++])];
-                            for (int c = 0; c < 6; ++c) {
-                                double* dst = s_vals + blk.col_val_base[static_cast<size_t>(c)];
-                                const double* src = upd.col(c).data();
-                                for (int r = 0; r < 6; ++r) {
-                                    dst[r] -= src[r];
-                                }
-                            }
-                        }
-                    }
-                }
-                continue;
-            }
-
-            // General dynamic-size elimination path
-            mat_scratch_ = lm.H_ll;
-            if (lambda != 0.0) {
-                for (int d = 0; d < lm.dim; ++d) {
-                    mat_scratch_(d, d) += lambda;
-                }
-            }
-
-            if (!invert_spd_block(mat_scratch_, lm.C_inv, min_diag, max_diag)) {
+        for (size_t w = 0; w < num_workers; ++w) {
+            const auto& ws = worker_scratch_[w];
+            if (ws.singular) {
                 if (min_diag_out) *min_diag_out = 0.0;
                 if (max_diag_out) *max_diag_out = max_diag;
                 return SchurSolveStatus::SINGULAR;
             }
+            min_diag = std::min(min_diag, ws.min_diag);
+            max_diag = std::max(max_diag, ws.max_diag);
+        }
 
-            for (size_t a = 0; a < k; ++a) {
-                W_scratch_[a].noalias() = lm.E_blocks[a] * lm.C_inv;
-                const auto& p_info = primary_vars_[static_cast<size_t>(lm.incident_primaries[a])];
-                g_s_.segment(p_info.p_col, p_info.dim).noalias() -= W_scratch_[a] * lm.b_l;
-            }
-
-            if (use_dense_reduced_) {
-                for (size_t a = 0; a < k; ++a) {
-                    const auto& pa = primary_vars_[static_cast<size_t>(lm.incident_primaries[a])];
-                    for (size_t b = 0; b <= a; ++b) {
-                        const auto& pb = primary_vars_[static_cast<size_t>(lm.incident_primaries[b])];
-                        S_dense_.block(pa.p_col, pb.p_col, pa.dim, pb.dim).noalias() -=
-                            W_scratch_[a] * lm.E_blocks[b].transpose();
+        if (use_parallel_elim) {
+            for (size_t w = 1; w < num_workers; ++w) {
+                const auto& ws = worker_scratch_[w];
+                g_s_ += ws.vec_p;
+                if (use_dense_reduced_) {
+                    for (int c = 0; c < primary_dof_; ++c) {
+                        S_dense_.col(c).tail(primary_dof_ - c) += ws.dense_mat.col(c).tail(primary_dof_ - c);
                     }
-                }
-            } else {
-                size_t pair_cursor = 0;
-                for (size_t a = 0; a < k; ++a) {
-                    for (size_t b = 0; b <= a; ++b) {
-                        mat_scratch_.noalias() = W_scratch_[a] * lm.E_blocks[b].transpose();
-                        const auto& blk = s_blocks_[static_cast<size_t>(lm.pair_s_block_indices[pair_cursor++])];
-                        for (int c = 0; c < blk.cols; ++c) {
-                            double* dst = s_vals + blk.col_val_base[static_cast<size_t>(c)];
-                            const double* src = mat_scratch_.col(c).data();
-                            for (int r = 0; r < blk.rows; ++r) {
-                                dst[r] -= src[r];
-                            }
-                        }
+                } else {
+                    const size_t nnz = ws.sparse_vals.size();
+                    const double* src = ws.sparse_vals.data();
+                    for (size_t i = 0; i < nnz; ++i) {
+                        s_vals[i] += src[i];
                     }
                 }
             }
@@ -877,11 +1049,13 @@ namespace factorama
         timings_.reduced_solve_s += std::chrono::duration<double>(t_back0 - t_ldlt0).count();
 
         // Step 4: Scatter dx_p and back-substitute landmarks into original variable order
+        // (Back-substitution is O(L) with tiny per-landmark work, so running inline avoids a barrier wakeup.)
         dx_out.resize(total_dof_);
         for (const auto& p : primary_vars_) {
             dx_out.segment(p.orig_col, p.dim) = dx_p_.segment(p.p_col, p.dim);
         }
 
+        auto& vec_dyn = worker_scratch_[0].vec_dyn;
         for (const auto& lm : elim_vars_) {
             const size_t k = lm.incident_primaries.size();
             if (lm.fast_6x3) {
@@ -891,12 +1065,12 @@ namespace factorama
                 }
                 dx_out.segment<3>(lm.orig_col).noalias() = lm.C_inv_3 * rhs;
             } else {
-                vec_scratch_ = lm.b_l;
+                vec_dyn = lm.b_l;
                 for (size_t a = 0; a < k; ++a) {
                     const auto& p_info = primary_vars_[static_cast<size_t>(lm.incident_primaries[a])];
-                    vec_scratch_.noalias() -= lm.E_blocks[a].transpose() * dx_p_.segment(p_info.p_col, p_info.dim);
+                    vec_dyn.noalias() -= lm.E_blocks[a].transpose() * dx_p_.segment(p_info.p_col, p_info.dim);
                 }
-                dx_out.segment(lm.orig_col, lm.dim).noalias() = lm.C_inv * vec_scratch_;
+                dx_out.segment(lm.orig_col, lm.dim).noalias() = lm.C_inv * vec_dyn;
             }
         }
 

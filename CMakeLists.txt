@@ -43,6 +43,8 @@ option(BUILD_DOCS "Build documentation with Doxygen" OFF)
 
 
 # Find required packages
+find_package(Threads REQUIRED)
+
 # Try to find system Eigen first
 find_package(Eigen3 3.4 QUIET NO_MODULE)
 
@@ -84,6 +86,7 @@ target_sources(factorama
         src/factorama/linear_velocity_factor.cpp
         src/factorama/linearizer.cpp
         src/factorama/orientation_between_factor.cpp
+        src/factorama/parallel_executor.cpp
         src/factorama/plane_factor.cpp
         src/factorama/plane_prior_factor.cpp
         src/factorama/pose_2d_between_factor.cpp
@@ -113,6 +116,7 @@ target_include_directories(factorama
 target_link_libraries(factorama
     PUBLIC
         Eigen3::Eigen
+        Threads::Threads
 )
 
 # Set compile features

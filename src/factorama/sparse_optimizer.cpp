@@ -35,6 +35,28 @@ namespace factorama
         }
     } // namespace
 
+    ParallelExecutor* SparseOptimizer::active_executor()
+    {
+        if (settings_.executor != nullptr) {
+            return settings_.executor;
+        }
+        size_t requested = 1;
+        if (settings_.num_threads == 0) {
+            const unsigned int hw = std::thread::hardware_concurrency();
+            requested = hw > 0 ? static_cast<size_t>(hw) : 1;
+        } else if (settings_.num_threads > 1) {
+            requested = static_cast<size_t>(settings_.num_threads);
+        }
+        if (requested <= 1) {
+            return nullptr;
+        }
+        if (!owned_executor_ || owned_executor_threads_ != requested) {
+            owned_executor_ = std::make_unique<ThreadPoolExecutor>(requested);
+            owned_executor_threads_ = requested;
+        }
+        return owned_executor_.get();
+    }
+
     void SparseOptimizer::single_step_gauss_newton()
     {
         if (!graph_) {
@@ -42,18 +64,18 @@ namespace factorama
         }
 
         const auto t_start = std::chrono::steady_clock::now();
-
+        ParallelExecutor* exec = active_executor();
 
         // Step 1: Compute residual and Jacobian. The residual for the current variable values is
         // usually already available from the end of the previous step.
         if (!residual1_valid_) {
             residual_stopwatch_.start();
-            graph_->compute_full_residual_vector(residual1_);
+            graph_->compute_full_residual_vector(residual1_, exec);
             residual_stopwatch_.stop();
             residual1_valid_ = true;
         }
         jacobian_stopwatch_.start();
-        const Eigen::SparseMatrix<double>& J = graph_->compute_sparse_jacobian_matrix();
+        const Eigen::SparseMatrix<double>& J = graph_->compute_sparse_jacobian_matrix(exec);
         jacobian_stopwatch_.stop();
 
         // Step 2 & 3: Form and solve normal equations (Schur complement or full sparse LDLT)
@@ -64,13 +86,13 @@ namespace factorama
 
         if (use_schur) {
             hessian_stopwatch_.start();
-            schur_solver_.assemble(J, residual1_);
+            schur_solver_.assemble(J, residual1_, exec);
             hessian_stopwatch_.stop();
 
             double min_diag = 0.0;
             double max_diag = 0.0;
             solve_stopwatch_.start();
-            const SchurSolveStatus schur_status = schur_solver_.solve(0.0, dx, &min_diag, &max_diag);
+            const SchurSolveStatus schur_status = schur_solver_.solve(0.0, dx, &min_diag, &max_diag, exec);
             solve_stopwatch_.stop();
 
             if (schur_status == SchurSolveStatus::SINGULAR) {
@@ -160,7 +182,9 @@ namespace factorama
         update_vars_stopwatch_.stop();
 
         // Step 5: Compute updated residual and update statistics
-        graph_->compute_full_residual_vector(residual2_);
+        residual_stopwatch_.start();
+        graph_->compute_full_residual_vector(residual2_, exec);
+        residual_stopwatch_.stop();
         current_stats_.delta_norm = dx.norm();
         current_stats_.chi2 = 2.0 * graph_->robust_cost();
         current_stats_.residual_norm = residual2_.norm();
@@ -204,6 +228,8 @@ namespace factorama
         residual1_valid_ = false;
         cached_hessian_valid_for_covariance_est_ = false;
         selected_inverse_.clear();
+        // Lazily initialize owned worker pool here so thread startup is amortized outside optimize()
+        (void)active_executor();
     }
 
     void SparseOptimizer::optimize()
@@ -235,7 +261,8 @@ namespace factorama
         timings_ = OptimizerTimings{};
 
         // Store the initial residual for convergence checking. The first step reuses it.
-        graph_->compute_full_residual_vector(residual1_);
+        ParallelExecutor* exec = active_executor();
+        graph_->compute_full_residual_vector(residual1_, exec);
         residual1_valid_ = true;
         current_stats_.residual_norm = residual1_.norm();
         current_stats_.chi2 = 2.0 * graph_->robust_cost();
@@ -426,17 +453,18 @@ namespace factorama
         }
 
         const auto t_start = std::chrono::steady_clock::now();
+        ParallelExecutor* exec = active_executor();
 
         // Step 1: Compute residual and Jacobian. The residual is usually already current.
         if (!residual1_valid_) {
             residual_stopwatch_.start();
-            graph_->compute_full_residual_vector(residual1_);
+            graph_->compute_full_residual_vector(residual1_, exec);
             residual_stopwatch_.stop();
             residual1_valid_ = true;
         }
 
         jacobian_stopwatch_.start();
-        const Eigen::SparseMatrix<double>& J = graph_->compute_sparse_jacobian_matrix();
+        const Eigen::SparseMatrix<double>& J = graph_->compute_sparse_jacobian_matrix(exec);
         jacobian_stopwatch_.stop();
 
         double current_cost = graph_->robust_cost();
@@ -454,7 +482,7 @@ namespace factorama
 
         hessian_stopwatch_.start();
         if (use_schur) {
-            schur_solver_.assemble(J, residual1_);
+            schur_solver_.assemble(J, residual1_, exec);
         } else {
             H_ = J.transpose() * J;
             b_.noalias() = J.transpose() * residual1_;
@@ -486,7 +514,7 @@ namespace factorama
                 double max_diag = 0.0;
                 solve_stopwatch_.start();
                 const SchurSolveStatus schur_status =
-                    schur_solver_.solve(current_stats_.damping_parameter, dx, &min_diag, &max_diag);
+                    schur_solver_.solve(current_stats_.damping_parameter, dx, &min_diag, &max_diag, exec);
                 solve_stopwatch_.stop();
 
                 if (schur_status != SchurSolveStatus::SUCCESS) {
@@ -562,7 +590,7 @@ namespace factorama
 
             // Step 5: Evaluate new cost
             residual_stopwatch_.start();
-            graph_->compute_full_residual_vector(residual2_);
+            graph_->compute_full_residual_vector(residual2_, exec);
             residual_stopwatch_.stop();
             new_cost = graph_->robust_cost();
 

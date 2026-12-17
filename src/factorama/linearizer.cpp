@@ -14,7 +14,9 @@ namespace factorama
         num_residuals_ = 0;
         residual_.resize(0);
         jacobian_.resize(0, 0);
-        kernel_residual_scratch_.resize(0);
+        kernel_residual_scratch_.clear();
+        worker_quad_cost_.clear();
+        worker_robust_cost_.clear();
         robust_cost_ = 0.0;
         quadratic_cost_ = 0.0;
         factor_plans_.clear();
@@ -92,7 +94,7 @@ namespace factorama
         assign_value_positions();
 
         residual_ = Eigen::VectorXd::Zero(num_residuals_);
-        jacobians_scratch_.resize(factor_plans_.size());
+        jacobians_scratch_.resize(1);
 
         built_ = true;
     }
@@ -151,7 +153,7 @@ namespace factorama
         return residual_;
     }
 
-    void Linearizer::compute_residual(Eigen::VectorXd &result)
+    void Linearizer::compute_residual(Eigen::VectorXd &result, ParallelExecutor *executor)
     {
         check_built("compute_residual");
 
@@ -159,115 +161,146 @@ namespace factorama
             result.resize(num_residuals_);
         }
 
+        constexpr size_t kMinFactorsForParallel = 2048;
+        const size_t num_workers = (executor != nullptr) ? std::max<size_t>(1, executor->num_workers()) : 1;
+        worker_quad_cost_.assign(num_workers, 0.0);
+        worker_robust_cost_.assign(num_workers, 0.0);
+
+        run_parallel_for(executor, factor_plans_.size(), kMinFactorsForParallel,
+                         [&](size_t worker_id, size_t begin, size_t end) {
+                             double local_quad = 0.0;
+                             double local_robust = 0.0;
+                             for (size_t idx = begin; idx < end; ++idx) {
+                                 const FactorPlan &plan = factor_plans_[idx];
+                                 auto segment = result.segment(plan.residual_index, plan.residual_dim);
+                                 if (!plan.factor->is_enabled()) {
+                                     segment.setZero();
+                                     continue;
+                                 }
+                                 plan.factor->compute_residual(segment);
+
+                                 const double squared_norm = segment.squaredNorm();
+                                 local_quad += 0.5 * squared_norm;
+                                 local_robust += plan.factor->cost(squared_norm);
+
+                                 if (plan.factor->kernel()) {
+                                     segment *= std::sqrt(plan.factor->weight(squared_norm));
+                                 }
+                             }
+                             worker_quad_cost_[worker_id] = local_quad;
+                             worker_robust_cost_[worker_id] = local_robust;
+                         });
+
         quadratic_cost_ = 0.0;
         robust_cost_ = 0.0;
-
-        for (const auto &plan : factor_plans_) {
-            auto segment = result.segment(plan.residual_index, plan.residual_dim);
-            if (!plan.factor->is_enabled()) {
-                segment.setZero();
-                continue;
-            }
-            plan.factor->compute_residual(segment);
-
-            const double squared_norm = segment.squaredNorm();
-            quadratic_cost_ += 0.5 * squared_norm;
-            robust_cost_ += plan.factor->cost(squared_norm);
-
-            if (plan.factor->kernel()) {
-                segment *= std::sqrt(plan.factor->weight(squared_norm));
-            }
+        for (size_t w = 0; w < num_workers; ++w) {
+            quadratic_cost_ += worker_quad_cost_[w];
+            robust_cost_ += worker_robust_cost_[w];
         }
     }
 
-    Eigen::SparseMatrix<double> &Linearizer::compute_jacobian()
+    Eigen::SparseMatrix<double> &Linearizer::compute_jacobian(ParallelExecutor *executor)
     {
         check_built("compute_jacobian");
 
+        constexpr size_t kMinFactorsForParallel = 1500;
+        const size_t num_workers = (executor != nullptr) ? std::max<size_t>(1, executor->num_workers()) : 1;
+        if (kernel_residual_scratch_.size() < num_workers) {
+            kernel_residual_scratch_.resize(num_workers);
+        }
+        if (jacobians_scratch_.size() < num_workers) {
+            jacobians_scratch_.resize(num_workers);
+        }
+
         double *values = jacobian_.valuePtr();
 
-        for (size_t plan_index = 0; plan_index < factor_plans_.size(); ++plan_index) {
-            const FactorPlan &plan = factor_plans_[plan_index];
-            if (!plan.factor->is_enabled()) {
-                for (const auto &block : plan.blocks) {
-                    for (int c = 0; c < block.cols; ++c) {
-                        std::fill(values + block.value_base[c], values + block.value_base[c] + block.rows, 0.0);
-                    }
-                }
-                continue;
-            }
-            std::vector<Eigen::MatrixXd> &jacobians = jacobians_scratch_[plan_index];
+        run_parallel_for(executor, factor_plans_.size(), kMinFactorsForParallel,
+                         [&](size_t worker_id, size_t begin, size_t end) {
+                             Eigen::VectorXd &kernel_scratch = kernel_residual_scratch_[worker_id];
+                             std::vector<Eigen::MatrixXd> &jacobians = jacobians_scratch_[worker_id];
+                             for (size_t plan_index = begin; plan_index < end; ++plan_index) {
+                                 const FactorPlan &plan = factor_plans_[plan_index];
+                                 if (!plan.factor->is_enabled()) {
+                                     for (const auto &block : plan.blocks) {
+                                         for (int c = 0; c < block.cols; ++c) {
+                                             std::fill(values + block.value_base[c],
+                                                       values + block.value_base[c] + block.rows, 0.0);
+                                         }
+                                     }
+                                     continue;
+                                 }
 
-            plan.factor->compute_jacobians(jacobians);
+                                 plan.factor->compute_jacobians(jacobians);
 
-            const ResidualKernel *kernel = plan.factor->kernel().get();
-            double row_scale = 1.0;
-            if (kernel != nullptr) {
-                // Evaluate residual directly so compute_jacobian() stays independent of compute_residual() call order.
-                kernel_residual_scratch_.resize(plan.residual_dim);
-                plan.factor->compute_residual(kernel_residual_scratch_);
-                row_scale = std::sqrt(kernel->weight(kernel_residual_scratch_.squaredNorm()));
-            }
+                                 const ResidualKernel *kernel = plan.factor->kernel().get();
+                                 double row_scale = 1.0;
+                                 if (kernel != nullptr) {
+                                     // Evaluate residual directly so compute_jacobian() stays independent of compute_residual() call order.
+                                     kernel_scratch.resize(plan.residual_dim);
+                                     plan.factor->compute_residual(kernel_scratch);
+                                     row_scale = std::sqrt(kernel->weight(kernel_scratch.squaredNorm()));
+                                 }
 
-            const auto &variables = plan.variables;
-            if (jacobians.size() < variables.size()) {
-                throw std::runtime_error("Linearizer: factor " + plan.factor->name() + " returned " +
-                                         std::to_string(jacobians.size()) + " Jacobians for " +
-                                         std::to_string(variables.size()) + " variables");
-            }
+                                 const auto &variables = plan.variables;
+                                 if (jacobians.size() < variables.size()) {
+                                     throw std::runtime_error("Linearizer: factor " + plan.factor->name() + " returned " +
+                                                              std::to_string(jacobians.size()) + " Jacobians for " +
+                                                              std::to_string(variables.size()) + " variables");
+                                 }
 
-            size_t block_index = 0;
-            for (size_t i = 0; i < variables.size(); ++i) {
-                const Variable *variable = variables[i];
+                                 size_t block_index = 0;
+                                 for (size_t i = 0; i < variables.size(); ++i) {
+                                     const Variable *variable = variables[i];
 
-                if (variable->is_constant()) {
-                    if (jacobians[i].size() != 0) {
-                        throw std::runtime_error("Linearizer: constant variable " + variable->name() +
-                                                 " has a non-empty Jacobian in factor " + plan.factor->name());
-                    }
-                    continue;
-                }
+                                     if (variable->is_constant()) {
+                                         if (jacobians[i].size() != 0) {
+                                             throw std::runtime_error("Linearizer: constant variable " + variable->name() +
+                                                                      " has a non-empty Jacobian in factor " + plan.factor->name());
+                                         }
+                                         continue;
+                                     }
 
-                if (block_index >= plan.blocks.size()) {
-                    throw std::runtime_error("Linearizer: factor " + plan.factor->name() +
-                                             " has more variables than planned Jacobian blocks");
-                }
-                const JacobianBlock &block = plan.blocks[block_index++];
-                const Eigen::MatrixXd &block_jacobian = jacobians[i];
+                                     if (block_index >= plan.blocks.size()) {
+                                         throw std::runtime_error("Linearizer: factor " + plan.factor->name() +
+                                                                  " has more variables than planned Jacobian blocks");
+                                     }
+                                     const JacobianBlock &block = plan.blocks[block_index++];
+                                     const Eigen::MatrixXd &block_jacobian = jacobians[i];
 
-                if (block_jacobian.rows() != block.rows || block_jacobian.cols() != block.cols) {
-                    throw std::runtime_error("Linearizer: Jacobian block size mismatch in factor " +
-                                             plan.factor->name() + ", variable " + variable->name() + ". Expected " +
-                                             std::to_string(block.rows) + "x" + std::to_string(block.cols) +
-                                             ", got " + std::to_string(block_jacobian.rows()) + "x" +
-                                             std::to_string(block_jacobian.cols()));
-                }
+                                     if (block_jacobian.rows() != block.rows || block_jacobian.cols() != block.cols) {
+                                         throw std::runtime_error("Linearizer: Jacobian block size mismatch in factor " +
+                                                                  plan.factor->name() + ", variable " + variable->name() + ". Expected " +
+                                                                  std::to_string(block.rows) + "x" + std::to_string(block.cols) +
+                                                                  ", got " + std::to_string(block_jacobian.rows()) + "x" +
+                                                                  std::to_string(block_jacobian.cols()));
+                                     }
 
-                if (block.rows == 0) {
-                    continue;
-                }
+                                     if (block.rows == 0) {
+                                         continue;
+                                     }
 
-                if (kernel == nullptr) {
-                    for (int c = 0; c < block.cols; ++c) {
-                        const double *column = block_jacobian.col(c).data();
-                        std::copy(column, column + block.rows, values + block.value_base[c]);
-                    }
-                } else {
-                    for (int c = 0; c < block.cols; ++c) {
-                        const double *column = block_jacobian.col(c).data();
-                        double *destination = values + block.value_base[c];
-                        for (int r = 0; r < block.rows; ++r) {
-                            destination[r] = row_scale * column[r];
-                        }
-                    }
-                }
-            }
+                                     if (kernel == nullptr) {
+                                         for (int c = 0; c < block.cols; ++c) {
+                                             const double *column = block_jacobian.col(c).data();
+                                             std::copy(column, column + block.rows, values + block.value_base[c]);
+                                         }
+                                     } else {
+                                         for (int c = 0; c < block.cols; ++c) {
+                                             const double *column = block_jacobian.col(c).data();
+                                             double *destination = values + block.value_base[c];
+                                             for (int r = 0; r < block.rows; ++r) {
+                                                 destination[r] = row_scale * column[r];
+                                             }
+                                         }
+                                     }
+                                 }
 
-            if (block_index != plan.blocks.size()) {
-                throw std::runtime_error("Linearizer: factor " + plan.factor->name() +
-                                         " has fewer variables than planned Jacobian blocks");
-            }
-        }
+                                 if (block_index != plan.blocks.size()) {
+                                     throw std::runtime_error("Linearizer: factor " + plan.factor->name() +
+                                                              " has fewer variables than planned Jacobian blocks");
+                                 }
+                             }
+                         });
 
         jacobian_valid_ = true;
         return jacobian_;

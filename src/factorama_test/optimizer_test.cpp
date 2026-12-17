@@ -569,3 +569,85 @@ TEST_CASE("SchurComplement matches SparseLDLT across BA, coupled landmarks, kern
     REQUIRE(opt_p2.current_stats_.status == OptimizerStatus::SUCCESS);
     REQUIRE((g_pose_schur->get_variable_vector() - g_pose_ldlt->get_variable_vector()).norm() < 1e-10);
 }
+
+TEST_CASE("Multithreaded optimization matches single-threaded (num_threads and pinned executor)",
+          "[optimizer][parallel]")
+{
+    // Build a graph large enough to exceed parallel thresholds (>= 400 landmarks, >= 2100 bearing factors)
+    auto build_large_ba = []() {
+        auto g = std::make_shared<FactorGraph>();
+        const int num_poses = 12;
+        const int num_lms = 450;
+        std::vector<std::shared_ptr<PoseVariable>> poses;
+        poses.reserve(num_poses);
+        for (int k = 0; k < num_poses; ++k) {
+            const double angle = 0.25 * k;
+            Eigen::Vector3d p_true(10.0 * std::cos(angle), 10.0 * std::sin(angle), -5.0);
+            Eigen::Vector3d p_init = (k == 0) ? p_true : (p_true + Eigen::Vector3d(0.15, -0.1, 0.08));
+            auto pv = g->emplace_variable<PoseVariable>(p_init, Eigen::Matrix3d::Identity());
+            if (k == 0) {
+                pv->set_constant(true);
+            }
+            poses.push_back(pv);
+        }
+        auto huber = std::make_shared<HuberKernel>(2.0);
+        for (int l = 0; l < num_lms; ++l) {
+            const double a = 2.0 * M_PI * static_cast<double>(l) / num_lms;
+            const double r = 4.0 + (l % 5);
+            Eigen::Vector3d lm_true(r * std::cos(a), r * std::sin(a), 1.0 + 0.1 * (l % 7));
+            Eigen::Vector3d lm_init = lm_true + Eigen::Vector3d(0.2, -0.15, 0.1);
+            auto lv = g->emplace_variable<PositionVariable>(lm_init);
+            for (int j = 0; j < 5; ++j) {
+                const int k = (l + j) % num_poses;
+                const double angle = 0.25 * k;
+                Eigen::Vector3d p_true(10.0 * std::cos(angle), 10.0 * std::sin(angle), -5.0);
+                Eigen::Vector3d b = (lm_true - p_true).normalized();
+                auto f = g->emplace_factor<BearingObservationFactor>(poses[static_cast<size_t>(k)], lv, b, 0.01);
+                f->set_kernel(huber);
+            }
+        }
+        g->finalize_structure();
+        return g;
+    };
+
+    auto g_1t = build_large_ba();
+    OptimizerSettings base;
+    base.method = OptimizerMethod::LevenbergMarquardt;
+    base.linear_solver = LinearSolverType::SchurComplement;
+    base.max_num_iterations = 8;
+    base.step_tolerance = 1e-10;
+    base.residual_tolerance = 1e-10;
+    base.num_threads = 1;
+
+    SparseOptimizer opt_1t;
+    opt_1t.setup(g_1t, base);
+    opt_1t.optimize();
+    REQUIRE(opt_1t.current_stats_.status == OptimizerStatus::SUCCESS);
+    const Eigen::VectorXd ref_x = g_1t->get_variable_vector();
+
+    // Test simple num_threads = 2 and 4
+    for (int threads : {2, 4}) {
+        auto g_mt = build_large_ba();
+        OptimizerSettings s = base;
+        s.num_threads = threads;
+        SparseOptimizer opt_mt;
+        opt_mt.setup(g_mt, s);
+        opt_mt.optimize();
+        REQUIRE(opt_mt.current_stats_.status == OptimizerStatus::SUCCESS);
+        REQUIRE(std::abs(opt_mt.current_stats_.chi2 - opt_1t.current_stats_.chi2) < 1e-8);
+        REQUIRE((g_mt->get_variable_vector() - ref_x).norm() < 1e-8);
+    }
+
+    // Test external pinned ThreadPoolExecutor overriding num_threads
+    ThreadPoolExecutor pinned_pool(std::vector<int>{0, 1});
+    auto g_pinned = build_large_ba();
+    OptimizerSettings s_pinned = base;
+    s_pinned.num_threads = 1;
+    s_pinned.executor = &pinned_pool;
+    SparseOptimizer opt_pinned;
+    opt_pinned.setup(g_pinned, s_pinned);
+    opt_pinned.optimize();
+    REQUIRE(opt_pinned.current_stats_.status == OptimizerStatus::SUCCESS);
+    REQUIRE(std::abs(opt_pinned.current_stats_.chi2 - opt_1t.current_stats_.chi2) < 1e-8);
+    REQUIRE((g_pinned->get_variable_vector() - ref_x).norm() < 1e-8);
+}

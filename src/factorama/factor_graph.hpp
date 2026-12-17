@@ -129,6 +129,7 @@ namespace factorama
          */
         Eigen::VectorXd& compute_full_residual_vector();
         void compute_full_residual_vector(Eigen::VectorXd& result);
+        void compute_full_residual_vector(Eigen::VectorXd& result, ParallelExecutor* executor);
 
         /**
          * @brief Compute dense Jacobian matrix
@@ -141,6 +142,7 @@ namespace factorama
          * @return Reference to computed sparse Jacobian matrix
          */
         Eigen::SparseMatrix<double>& compute_sparse_jacobian_matrix();
+        Eigen::SparseMatrix<double>& compute_sparse_jacobian_matrix(ParallelExecutor* executor);
 
         /**
          * @brief Compute both Jacobian and residual in one call

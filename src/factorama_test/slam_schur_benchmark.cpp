@@ -8,6 +8,10 @@
 #include <string>
 #include <vector>
 
+#if defined(__linux__)
+#include <time.h>
+#endif
+
 #include <Eigen/Dense>
 
 #include "factorama/bearing_observation_factor.hpp"
@@ -248,6 +252,17 @@ namespace
         return {graph, cfg.num_keyframes, static_cast<int>(landmarks.size()), num_bearings, num_odom};
     }
 
+    double ProcessCpuTimeMs()
+    {
+#if defined(__linux__)
+        struct timespec ts{};
+        clock_gettime(CLOCK_PROCESS_CPUTIME_ID, &ts);
+        return static_cast<double>(ts.tv_sec) * 1e3 + static_cast<double>(ts.tv_nsec) * 1e-6;
+#else
+        return 0.0;
+#endif
+    }
+
     struct BenchResult
     {
         std::string scenario;
@@ -256,6 +271,7 @@ namespace
         double initial_chi2 = 0.0;
         double final_chi2 = 0.0;
         double total_ms = 0.0;
+        double cpu_ms = 0.0;
         double ms_per_iter = 0.0;
         OptimizerTimings timings;
         Eigen::VectorXd final_x;
@@ -265,6 +281,7 @@ namespace
     BenchResult RunBench(const SlamScenarioConfig& cfg,
                          OptimizerMethod method,
                          LinearSolverType solver,
+                         int num_threads,
                          const std::string& label)
     {
         auto built = BuildSlamScenario(cfg);
@@ -272,6 +289,7 @@ namespace
         OptimizerSettings settings;
         settings.method = method;
         settings.linear_solver = solver;
+        settings.num_threads = num_threads;
         settings.max_num_iterations = kBenchmarkIterations;
         settings.force_all_iterations = true;
         settings.step_tolerance = 0.0;
@@ -281,9 +299,11 @@ namespace
         SparseOptimizer opt;
         opt.setup(built.graph, settings);
 
+        const double cpu0 = ProcessCpuTimeMs();
         const auto t0 = std::chrono::high_resolution_clock::now();
         opt.optimize();
         const auto t1 = std::chrono::high_resolution_clock::now();
+        const double cpu1 = ProcessCpuTimeMs();
 
         BenchResult r;
         r.scenario = cfg.name;
@@ -292,6 +312,7 @@ namespace
         r.initial_chi2 = opt.initial_stats_.chi2;
         r.final_chi2 = opt.current_stats_.chi2;
         r.total_ms = std::chrono::duration<double, std::milli>(t1 - t0).count();
+        r.cpu_ms = cpu1 - cpu0;
         r.ms_per_iter = r.iters > 0 ? r.total_ms / r.iters : 0.0;
         r.timings = opt.timings();
         r.final_x = built.graph->get_variable_vector();
@@ -310,22 +331,24 @@ namespace
         std::cout << "  " << std::left << std::setw(22) << r.method_label
                   << std::right << std::fixed << std::setprecision(2)
                   << std::setw(9) << r.total_ms
+                  << std::setw(9) << r.cpu_ms
                   << std::setw(9) << r.ms_per_iter
-                  << std::setw(9) << res_ms
-                  << std::setw(9) << jac_ms
-                  << std::setw(9) << hes_ms
+                  << std::setw(8) << res_ms
+                  << std::setw(8) << jac_ms
+                  << std::setw(8) << hes_ms
                   << std::setw(9) << slv_ms
-                  << std::setw(8) << upd_ms
-                  << std::setw(14) << std::scientific << std::setprecision(3) << r.final_chi2
+                  << std::setw(7) << upd_ms
+                  << std::setw(13) << std::scientific << std::setprecision(3) << r.final_chi2
                   << "\n";
     }
 } // namespace
 
 int main()
 {
-    std::cout << "==================================================================================================\n";
-    std::cout << "FACTORAMA SLAM BENCHMARK: SparseLDLT vs SchurComplement (" << kBenchmarkIterations << " fixed iters)\n";
-    std::cout << "==================================================================================================\n";
+    std::cout << "========================================================================================================\n";
+    std::cout << "FACTORAMA SLAM BENCHMARK: SparseLDLT vs SchurComplement (1T / 2T / 4T, " << kBenchmarkIterations
+              << " fixed iters)\n";
+    std::cout << "========================================================================================================\n";
 
     for (const auto& cfg : ScenarioCatalog()) {
         auto preview = BuildSlamScenario(cfg);
@@ -345,54 +368,54 @@ int main()
                   << " | Residuals: " << preview.graph->num_residuals() << "\n";
         std::cout << "  " << std::left << std::setw(22) << "Method"
                   << std::right
-                  << std::setw(9) << "total_ms"
+                  << std::setw(9) << "wall_ms"
+                  << std::setw(9) << "cpu_ms"
                   << std::setw(9) << "ms/iter"
-                  << std::setw(9) << "res_ms"
-                  << std::setw(9) << "jac_ms"
-                  << std::setw(9) << "hess_ms"
-                  << std::setw(9) << "solve_ms"
-                  << std::setw(8) << "upd_ms"
-                  << std::setw(14) << "final_chi2"
+                  << std::setw(8) << "res_ms"
+                  << std::setw(8) << "jac_ms"
+                  << std::setw(8) << "hes_ms"
+                  << std::setw(9) << "slv_ms"
+                  << std::setw(7) << "upd"
+                  << std::setw(13) << "final_chi2"
                   << "\n";
-        std::cout << "  " << std::string(96, '-') << "\n";
+        std::cout << "  " << std::string(102, '-') << "\n";
 
-        const auto lm_ldlt = RunBench(cfg, OptimizerMethod::LevenbergMarquardt, LinearSolverType::SparseLDLT, "LM + SparseLDLT");
-        const auto lm_schur = RunBench(cfg, OptimizerMethod::LevenbergMarquardt, LinearSolverType::SchurComplement, "LM + Schur");
+        const auto lm_ldlt = RunBench(cfg, OptimizerMethod::LevenbergMarquardt, LinearSolverType::SparseLDLT, 1, "LM + SparseLDLT (1T)");
+        const auto lm_s1 = RunBench(cfg, OptimizerMethod::LevenbergMarquardt, LinearSolverType::SchurComplement, 1, "LM + Schur (1T)");
+        const auto lm_s2 = RunBench(cfg, OptimizerMethod::LevenbergMarquardt, LinearSolverType::SchurComplement, 2, "LM + Schur (2T)");
+        const auto lm_s4 = RunBench(cfg, OptimizerMethod::LevenbergMarquardt, LinearSolverType::SchurComplement, 4, "LM + Schur (4T)");
         PrintPhaseRow(lm_ldlt);
-        PrintPhaseRow(lm_schur);
+        PrintPhaseRow(lm_s1);
+        PrintPhaseRow(lm_s2);
+        PrintPhaseRow(lm_s4);
 
-        const double lm_speedup = lm_ldlt.total_ms / std::max(1e-9, lm_schur.total_ms);
-        const double lm_lin_ldlt = (lm_ldlt.timings.hessian_s + lm_ldlt.timings.solve_s) * 1e3;
-        const double lm_lin_schur = (lm_schur.timings.hessian_s + lm_schur.timings.solve_s) * 1e3;
-        const double lm_lin_speedup = lm_lin_ldlt / std::max(1e-9, lm_lin_schur);
-        const double lm_dx_diff = (lm_schur.final_x - lm_ldlt.final_x).norm();
+        auto parallel_ms = [](const BenchResult& r) {
+            return (r.timings.residual_s + r.timings.jacobian_s + r.timings.schur.assemble_s +
+                    r.timings.schur.eliminate_s + r.timings.schur.backsub_s) * 1e3;
+        };
 
-        std::cout << "  --> LM speedup: " << std::fixed << std::setprecision(2) << lm_speedup << "x total | "
-                  << lm_lin_speedup << "x (hess+solve: " << lm_lin_ldlt << " -> " << lm_lin_schur << " ms) | "
-                  << "iters=" << lm_ldlt.iters << "/" << lm_schur.iters << " | "
-                  << "||x_diff|| = " << std::scientific << std::setprecision(2) << lm_dx_diff << "\n";
-        std::cout << "      Schur breakdown (calls=" << lm_schur.timings.schur.solve_calls << "): "
-                  << std::fixed << std::setprecision(2)
-                  << "prep=" << lm_schur.timings.schur.prepare_s * 1e3 << "ms, "
-                  << "asm=" << lm_schur.timings.schur.assemble_s * 1e3 << "ms, "
-                  << "elim=" << lm_schur.timings.schur.eliminate_s * 1e3 << "ms, "
-                  << "reduced=" << lm_schur.timings.schur.reduced_solve_s * 1e3 << "ms, "
-                  << "backsub=" << lm_schur.timings.schur.backsub_s * 1e3 << "ms\n";
-
-        const auto gn_ldlt = RunBench(cfg, OptimizerMethod::GaussNewton, LinearSolverType::SparseLDLT, "GN + SparseLDLT");
-        const auto gn_schur = RunBench(cfg, OptimizerMethod::GaussNewton, LinearSolverType::SchurComplement, "GN + Schur");
-        PrintPhaseRow(gn_ldlt);
-        PrintPhaseRow(gn_schur);
-
-        const double gn_speedup = gn_ldlt.total_ms / std::max(1e-9, gn_schur.total_ms);
-        const double gn_lin_ldlt = (gn_ldlt.timings.hessian_s + gn_ldlt.timings.solve_s) * 1e3;
-        const double gn_lin_schur = (gn_schur.timings.hessian_s + gn_schur.timings.solve_s) * 1e3;
-        const double gn_lin_speedup = gn_lin_ldlt / std::max(1e-9, gn_lin_schur);
-        const double gn_dx_diff = (gn_schur.final_x - gn_ldlt.final_x).norm();
-
-        std::cout << "  --> GN speedup: " << std::fixed << std::setprecision(2) << gn_speedup << "x total | "
-                  << gn_lin_speedup << "x (hess+solve: " << gn_lin_ldlt << " -> " << gn_lin_schur << " ms) | "
-                  << "||x_diff|| = " << std::scientific << std::setprecision(2) << gn_dx_diff << "\n";
+        std::cout << "  --> LM vs SparseLDLT: 1T=" << std::fixed << std::setprecision(2)
+                  << (lm_ldlt.total_ms / lm_s1.total_ms) << "x | 2T=" << (lm_ldlt.total_ms / lm_s2.total_ms)
+                  << "x | 4T=" << (lm_ldlt.total_ms / lm_s4.total_ms) << "x\n";
+        std::cout << "  --> Schur scaling (vs 1T): "
+                  << "2T wall=" << (lm_s1.total_ms / lm_s2.total_ms) << "x (par_loops="
+                  << (parallel_ms(lm_s1) / parallel_ms(lm_s2)) << "x, cpu_ratio="
+                  << (lm_s2.cpu_ms / std::max(1e-9, lm_s1.cpu_ms)) << "x) | "
+                  << "4T wall=" << (lm_s1.total_ms / lm_s4.total_ms) << "x (par_loops="
+                  << (parallel_ms(lm_s1) / parallel_ms(lm_s4)) << "x, cpu_ratio="
+                  << (lm_s4.cpu_ms / std::max(1e-9, lm_s1.cpu_ms)) << "x)\n";
+        std::cout << "      Schur 1T breakdown: prep=" << lm_s1.timings.schur.prepare_s * 1e3
+                  << "ms, asm=" << lm_s1.timings.schur.assemble_s * 1e3
+                  << "ms, elim=" << lm_s1.timings.schur.eliminate_s * 1e3
+                  << "ms, reduced=" << lm_s1.timings.schur.reduced_solve_s * 1e3
+                  << "ms, backsub=" << lm_s1.timings.schur.backsub_s * 1e3 << "ms\n";
+        std::cout << "      Schur 4T breakdown: prep=" << lm_s4.timings.schur.prepare_s * 1e3
+                  << "ms, asm=" << lm_s4.timings.schur.assemble_s * 1e3
+                  << "ms, elim=" << lm_s4.timings.schur.eliminate_s * 1e3
+                  << "ms, reduced=" << lm_s4.timings.schur.reduced_solve_s * 1e3
+                  << "ms, backsub=" << lm_s4.timings.schur.backsub_s * 1e3
+                  << "ms | ||x_diff(4T,1T)||=" << std::scientific << std::setprecision(2)
+                  << (lm_s4.final_x - lm_s1.final_x).norm() << "\n";
     }
 
     return 0;

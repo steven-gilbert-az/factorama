@@ -432,7 +432,8 @@ PYBIND11_MODULE(_factorama, m) {
         .def_readwrite("lambda_down_factor", &factorama::OptimizerSettings::lambda_down_factor)
         .def_readwrite("learning_rate", &factorama::OptimizerSettings::learning_rate)
         .def_readwrite("verbose", &factorama::OptimizerSettings::verbose)
-        .def_readwrite("check_rank_deficiency", &factorama::OptimizerSettings::check_rank_deficiency);
+        .def_readwrite("check_rank_deficiency", &factorama::OptimizerSettings::check_rank_deficiency)
+        .def_readwrite("num_threads", &factorama::OptimizerSettings::num_threads);
 
     py::class_<factorama::OptimizerStats>(m, "OptimizerStats")
         .def(py::init<>())
@@ -502,7 +503,8 @@ PYBIND11_MODULE(_factorama, m) {
              py::return_value_policy::reference)
         .def("compute_full_jacobian_matrix", &factorama::FactorGraph::compute_full_jacobian_matrix,
              py::return_value_policy::reference)
-        .def("compute_sparse_jacobian_matrix", &factorama::FactorGraph::compute_sparse_jacobian_matrix,
+        .def("compute_sparse_jacobian_matrix",
+             py::overload_cast<>(&factorama::FactorGraph::compute_sparse_jacobian_matrix),
              py::return_value_policy::reference)
         .def("compute_full_jacobian_and_residual", &factorama::FactorGraph::compute_full_jacobian_and_residual)
         .def("get_variable", &factorama::FactorGraph::get_variable)
@@ -541,7 +543,7 @@ PYBIND11_MODULE(_factorama, m) {
     py::class_<factorama::SparseOptimizer>(m, "SparseOptimizer")
         .def(py::init<>())
         .def("setup", &factorama::SparseOptimizer::setup)
-        .def("optimize", &factorama::SparseOptimizer::optimize)
+        .def("optimize", &factorama::SparseOptimizer::optimize, py::call_guard<py::gil_scoped_release>())
         .def("prepare_to_estimate_covariances", &factorama::SparseOptimizer::prepare_to_estimate_covariances)
         .def("estimate_covariance", [](factorama::SparseOptimizer& self, const std::shared_ptr<factorama::Variable>& variable) {
             bool valid = false;

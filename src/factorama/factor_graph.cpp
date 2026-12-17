@@ -326,6 +326,11 @@ namespace factorama
         linearizer_.compute_residual(result);
     }
 
+    void FactorGraph::compute_full_residual_vector(Eigen::VectorXd& result, ParallelExecutor* executor)
+    {
+        linearizer_.compute_residual(result, executor);
+    }
+
     Eigen::MatrixXd& FactorGraph::compute_full_jacobian_matrix()
     {
         if (!structure_finalized_) {
@@ -448,6 +453,11 @@ namespace factorama
     Eigen::SparseMatrix<double>& FactorGraph::compute_sparse_jacobian_matrix()
     {
         return linearizer_.compute_jacobian();
+    }
+
+    Eigen::SparseMatrix<double>& FactorGraph::compute_sparse_jacobian_matrix(ParallelExecutor* executor)
+    {
+        return linearizer_.compute_jacobian(executor);
     }
 
     void FactorGraph::print_structure(std::ostream& os) const

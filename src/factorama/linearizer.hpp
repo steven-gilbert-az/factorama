@@ -5,6 +5,7 @@
 #include <Eigen/Sparse>
 #include "factorama/base_types.hpp"
 #include "factorama/graph_layout.hpp"
+#include "factorama/parallel_executor.hpp"
 
 namespace factorama
 {
@@ -51,13 +52,13 @@ namespace factorama
         /**
          * @brief Compute the residual vector into a caller-owned buffer
          */
-        void compute_residual(Eigen::VectorXd &result);
+        void compute_residual(Eigen::VectorXd &result, ParallelExecutor *executor = nullptr);
 
         /**
          * @brief Compute the sparse Jacobian into the internal matrix
          * @return Reference to the internal sparse Jacobian
          */
-        Eigen::SparseMatrix<double> &compute_jacobian();
+        Eigen::SparseMatrix<double> &compute_jacobian(ParallelExecutor *executor = nullptr);
 
         const Eigen::VectorXd &residual() const;
         const Eigen::SparseMatrix<double> &jacobian() const;
@@ -113,7 +114,9 @@ namespace factorama
 
         Eigen::VectorXd residual_;
         Eigen::SparseMatrix<double> jacobian_;
-        Eigen::VectorXd kernel_residual_scratch_;
+        std::vector<Eigen::VectorXd> kernel_residual_scratch_;
+        std::vector<double> worker_quad_cost_;
+        std::vector<double> worker_robust_cost_;
 
         double robust_cost_ = 0.0;
         double quadratic_cost_ = 0.0;

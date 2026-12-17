@@ -3,6 +3,7 @@
 #include <cstddef>
 
 #include "factorama/factor_graph.hpp"
+#include "factorama/parallel_executor.hpp"
 #include "factorama/schur_solver.hpp"
 #include "factorama/solver_cache.hpp"
 #include "factorama/stopwatch.hpp"
@@ -91,6 +92,14 @@ namespace factorama
         // Optional external cancellation flag checked before each iteration and LM retry.
         // Non-owning: when non-null, the pointed-to atomic must outlive optimize().
         const std::atomic<bool>* stop_flag = nullptr;
+
+        // Simple multithreading mode: worker count owned lazily by SparseOptimizer.
+        // 1 = single-threaded (default), 0 = auto (hardware_concurrency). Ignored when executor != nullptr.
+        int num_threads = 1;
+
+        // Advanced multithreading mode: optional non-owning external executor (e.g., ThreadPoolExecutor
+        // pinned to specific CPU cores or shared across optimizers). Overrides num_threads when non-null.
+        ParallelExecutor* executor = nullptr;
     };
 
     /**
@@ -217,6 +226,7 @@ namespace factorama
         {
             return settings_.stop_flag != nullptr && settings_.stop_flag->load(std::memory_order_relaxed);
         }
+        ParallelExecutor* active_executor();
         std::ostream *log_stream_ = &std::cout;
 
         // ---- Core Settings and Graph ----
@@ -290,6 +300,8 @@ namespace factorama
         // Reusable solver state: pattern analysis and factorization
         SolverCache solver_cache_;
         SchurSolver schur_solver_;
+        std::unique_ptr<ThreadPoolExecutor> owned_executor_;
+        size_t owned_executor_threads_ = 1;
 
         // ---- Optimization Step Functions ----
         void single_step_gauss_newton();

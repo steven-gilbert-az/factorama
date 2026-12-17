@@ -1,10 +1,12 @@
 #pragma once
 
+#include <limits>
 #include <vector>
 #include <Eigen/Dense>
 #include <Eigen/Sparse>
 
 #include "factorama/factor_graph.hpp"
+#include "factorama/parallel_executor.hpp"
 #include "factorama/solver_cache.hpp"
 
 namespace factorama
@@ -66,7 +68,9 @@ namespace factorama
          *
          * Call once per GN/LM iteration (reused across multiple LM damping retries).
          */
-        void assemble(const Eigen::SparseMatrix<double>& J, const Eigen::VectorXd& residual);
+        void assemble(const Eigen::SparseMatrix<double>& J,
+                      const Eigen::VectorXd& residual,
+                      ParallelExecutor* executor = nullptr);
 
         /**
          * @brief Form and solve the damped Schur-complement system (H + lambda I) dx = b
@@ -75,12 +79,14 @@ namespace factorama
          * @param dx_out Output increment vector in the original GraphLayout variable ordering
          * @param min_diag_out Optional diagnostic output for minimum LDLT diagonal magnitude
          * @param max_diag_out Optional diagnostic output for maximum LDLT diagonal magnitude
+         * @param executor Optional parallel executor for landmark elimination and back-substitution
          * @return Solve status (SUCCESS, SINGULAR, ILL_CONDITIONED, or FAILED)
          */
         SchurSolveStatus solve(double lambda,
                                Eigen::VectorXd& dx_out,
                                double* min_diag_out = nullptr,
-                               double* max_diag_out = nullptr);
+                               double* max_diag_out = nullptr,
+                               ParallelExecutor* executor = nullptr);
 
         bool can_use_schur() const { return can_use_schur_; }
         bool uses_dense_reduced_solver() const { return use_dense_reduced_; }
@@ -173,6 +179,7 @@ namespace factorama
         {
             const Factor* factor = nullptr;
             int row_base = 0;
+            int p_idx = 0;
             int p_col = 0;
             int elim_idx = 0;
             int elim_slot = 0;
@@ -180,6 +187,29 @@ namespace factorama
             int j_p_col_base[6] = {};
             int j_l_col_base[3] = {};
         };
+
+        // Per-worker scratch buffers so parallel assemble/eliminate need zero locks
+        struct alignas(64) WorkerScratch
+        {
+            // Allocated only for worker_id >= 1 (worker 0 writes directly to main buffers)
+            Eigen::MatrixXd dense_mat;
+            std::vector<double> sparse_vals;
+            Eigen::VectorXd vec_p;
+
+            // L1-resident per-pose 6x6 diagonal H_pp accumulators for parallel bearing assembly
+            std::vector<Mat66> H_pp_diag_6x6;
+
+            std::vector<Mat63> W_6x3;
+            std::vector<Eigen::MatrixXd> W_dyn;
+            Eigen::MatrixXd mat_dyn;
+            Eigen::VectorXd vec_dyn;
+
+            double min_diag = std::numeric_limits<double>::max();
+            double max_diag = 0.0;
+            bool singular = false;
+        };
+
+        void ensure_worker_scratch(size_t num_workers);
 
         bool structure_valid_ = false;
         bool can_use_schur_ = false;
@@ -191,10 +221,13 @@ namespace factorama
         int primary_dof_ = 0;
         int eliminated_dof_ = 0;
         int reduced_nnz_ = 0;
+        size_t max_incidences_ = 0;
 
         std::vector<PrimaryVarInfo> primary_vars_;
+        std::vector<int> primary_diag_s_block_idx_;
         std::vector<EliminatedVarInfo> elim_vars_;
-        std::vector<FastBearingEntry> fast_bearing_entries_;
+        std::vector<FastBearingEntry> fast_bearing_entries_; // grouped by elim_idx
+        std::vector<int> lm_fast_bearing_offsets_;           // CSR offsets per landmark (size L + 1)
         std::vector<FactorEntry> factor_entries_;
 
         // Sparse reduced system buffers (used when !use_dense_reduced_)
@@ -212,13 +245,11 @@ namespace factorama
         Eigen::VectorXd g_s_;
         Eigen::VectorXd dx_p_;
 
-        // Reusable scratch buffers to avoid allocations in hot loops
-        std::vector<Mat63> W_6x3_scratch_;
-        std::vector<Eigen::MatrixXd> W_scratch_;
+        // Reusable scratch buffers
+        std::vector<WorkerScratch> worker_scratch_;
         std::vector<Eigen::MatrixXd> J_p_scratch_;
         Eigen::MatrixXd J_l_scratch_;
         Eigen::MatrixXd mat_scratch_;
-        Eigen::VectorXd vec_scratch_;
 
         SolverCache reduced_solver_cache_;
         SchurTimings timings_;
