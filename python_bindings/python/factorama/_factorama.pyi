@@ -6,7 +6,7 @@ import numpy
 import numpy.typing
 import scipy.sparse
 import typing
-__all__: list[str] = ['AUTO_ID', 'BearingObservationFactor', 'BearingObservationFactor2D', 'BearingProjectionFactor2D', 'CoordinateTransformFactor', 'MarginalizationPriorFactor', 'SimilarityTransformVariable', 'PosePriorFactor', 'PoseBetweenFactor', 'CoordinateTransformType', 'ExpMapSO3', 'Factor', 'FactorGraph', 'FactorType', 'GenericBetweenFactor', 'GenericPriorFactor', 'GenericVariable', 'HuberKernel', 'InverseRangeBearingFactor', 'InverseRangeVariable', 'KinematicSigmas', 'LinearDifferenceFactor', 'LinearSolverType', 'LinearVelocityFactor', 'LogMapSO3', 'OptimizerMethod', 'OptimizerSettings', 'OptimizerStats', 'OptimizerStatus', 'OrientationBetweenFactor', 'PlaneFactor', 'PlanePriorFactor', 'PlaneVariable', 'Pose2DBetweenFactor', 'Pose2DPriorFactor', 'Pose2DVariable', 'PoseKinematicState', 'PoseOrientationBetweenFactor', 'PoseOrientationPriorFactor', 'PosePositionBetweenFactor', 'PosePositionPriorFactor', 'PoseVariable', 'PositionKinematicState', 'PositionVariable', 'RangeBearingFactor2D', 'ResidualKernel', 'RotationPriorFactor', 'RotationVariable', 'SparseOptimizer', 'TrapezoidalIntegrationFactor', 'Variable', 'VariableType', 'connect_kinematics']
+__all__: list[str] = ['AUTO_ID', 'BearingObservationFactor', 'BearingObservationFactor2D', 'BearingProjectionFactor2D', 'CoordinateTransformFactor', 'MarginalizationPriorFactor', 'SimilarityTransformVariable', 'PosePriorFactor', 'PoseBetweenFactor', 'CoordinateTransformType', 'ExpMapSO3', 'Factor', 'FactorGraph', 'FactorType', 'GenericBetweenFactor', 'GenericPriorFactor', 'GenericVariable', 'HuberKernel', 'InverseRangeBearingFactor', 'InverseRangeVariable', 'KinematicSigmas', 'LinearDifferenceFactor', 'LinearSolverType', 'LinearVelocityFactor', 'LogMapSO3', 'OptimizerMethod', 'OptimizerSettings', 'OptimizerStats', 'OptimizerStatus', 'OptimizerTimings', 'OrientationBetweenFactor', 'PlaneFactor', 'PlanePriorFactor', 'PlaneVariable', 'Pose2DBetweenFactor', 'Pose2DPriorFactor', 'Pose2DVariable', 'PoseKinematicState', 'PoseOrientationBetweenFactor', 'PoseOrientationPriorFactor', 'PosePositionBetweenFactor', 'PosePositionPriorFactor', 'PoseVariable', 'PositionKinematicState', 'PositionVariable', 'RangeBearingFactor2D', 'ResidualKernel', 'RotationPriorFactor', 'RotationVariable', 'SchurTimings', 'SparseOptimizer', 'TrapezoidalIntegrationFactor', 'Variable', 'VariableType', 'connect_kinematics']
 class BearingObservationFactor(Factor):
     def __init__(self, id: typing.SupportsInt, pose_var: PoseVariable, landmark_var: PositionVariable, bearing_C_observed: typing.Annotated[numpy.typing.ArrayLike, numpy.float64, "[3, 1]"], angle_sigma: typing.SupportsFloat = 1.0) -> None:
         """
@@ -850,6 +850,54 @@ class RotationVariable(Variable):
         ...
     def rotation(self) -> typing.Annotated[numpy.typing.NDArray[numpy.float64], "[3, 3]"]:
         ...
+class SchurTimings:
+    def __init__(self) -> None:
+        ...
+    @property
+    def assemble_s(self) -> float:
+        ...
+    @property
+    def backsub_s(self) -> float:
+        ...
+    @property
+    def eliminate_s(self) -> float:
+        ...
+    @property
+    def prepare_s(self) -> float:
+        ...
+    @property
+    def reduced_solve_s(self) -> float:
+        ...
+    @property
+    def solve_calls(self) -> int:
+        ...
+    @property
+    def valid(self) -> bool:
+        ...
+class OptimizerTimings:
+    def __init__(self) -> None:
+        ...
+    @property
+    def hessian_s(self) -> float:
+        ...
+    @property
+    def jacobian_s(self) -> float:
+        ...
+    @property
+    def residual_s(self) -> float:
+        ...
+    @property
+    def schur(self) -> SchurTimings:
+        ...
+    @property
+    def solve_s(self) -> float:
+        ...
+    @property
+    def total_s(self) -> float:
+        ...
+    @property
+    def update_vars_s(self) -> float:
+        ...
 class SparseOptimizer:
     current_stats: OptimizerStats
     initial_stats: OptimizerStats
@@ -874,6 +922,8 @@ class SparseOptimizer:
     def settings(self) -> OptimizerSettings:
         ...
     def setup(self, arg0: FactorGraph, arg1: OptimizerSettings) -> None:
+        ...
+    def timings(self) -> OptimizerTimings:
         ...
 class TrapezoidalIntegrationFactor(Factor):
     def __init__(self, id: typing.SupportsInt, var_1: Variable, var_2: Variable, vel_1: Variable, vel_2: Variable, dt: typing.SupportsFloat, sigma: typing.SupportsFloat = 1.0, initial_index: typing.SupportsInt = 0) -> None:

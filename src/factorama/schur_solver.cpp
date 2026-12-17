@@ -691,6 +691,7 @@ namespace factorama
                                         double* min_diag_out,
                                         double* max_diag_out)
     {
+        timings_.valid = true;
         timings_.solve_calls++;
         const auto t_elim0 = std::chrono::steady_clock::now();
 
@@ -873,7 +874,7 @@ namespace factorama
         }
 
         const auto t_back0 = std::chrono::steady_clock::now();
-        timings_.reduced_ldlt_s += std::chrono::duration<double>(t_back0 - t_ldlt0).count();
+        timings_.reduced_solve_s += std::chrono::duration<double>(t_back0 - t_ldlt0).count();
 
         // Step 4: Scatter dx_p and back-substitute landmarks into original variable order
         dx_out.resize(total_dof_);

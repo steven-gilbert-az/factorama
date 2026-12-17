@@ -232,6 +232,7 @@ namespace factorama
         solve_stopwatch_.reset();
         update_vars_stopwatch_.reset();
         schur_solver_.reset_timings();
+        timings_ = OptimizerTimings{};
 
         // Store the initial residual for convergence checking. The first step reuses it.
         graph_->compute_full_residual_vector(residual1_);
@@ -368,19 +369,20 @@ namespace factorama
         auto end_time = std::chrono::high_resolution_clock::now();
         std::chrono::duration<double> elapsed_sec = end_time - start_time;
 
+        timings_.total_s = elapsed_sec.count();
+        timings_.residual_s = residual_stopwatch_.elapsed();
+        timings_.jacobian_s = jacobian_stopwatch_.elapsed();
+        timings_.hessian_s = hessian_stopwatch_.elapsed();
+        timings_.solve_s = solve_stopwatch_.elapsed();
+        timings_.update_vars_s = update_vars_stopwatch_.elapsed();
+        timings_.schur = schur_solver_.timings();
+
         // Set final status if still RUNNING (max iterations reached)
         if (current_stats_.status == OptimizerStatus::RUNNING) {
             current_stats_.status = OptimizerStatus::SUCCESS;
         }
 
         if (should_log()) {
-            std::vector<std::string> timer_names = {"residual", "jacobian", "hessian", "solve", "update_vars"};
-
-            std::vector<double> timer_vals = {residual_stopwatch_.elapsed(), jacobian_stopwatch_.elapsed(),
-                                              hessian_stopwatch_.elapsed(), solve_stopwatch_.elapsed(),
-                                              update_vars_stopwatch_.elapsed()};
-
-
             *log_stream_ << "\n=== SparseOptimizer Summary ===\n";
             *log_stream_ << "Total iterations: " << current_stats_.current_iteration << "\n";
             *log_stream_ << "Final residual norm: " << current_stats_.residual_norm << "\n";
@@ -394,10 +396,20 @@ namespace factorama
                                     initial_stats_.residual_norm * 100.0
                               : 0.0)
                       << " %\n";
-            *log_stream_ << "Total time: " << elapsed_sec.count() << " seconds\n";
+            *log_stream_ << "Total time: " << timings_.total_s << " seconds\n";
             *log_stream_ << "Detailed times:" << std::endl;
-            for (size_t i = 0; i < timer_names.size(); i++) {
-                *log_stream_ << "  " << timer_names[i] << ": " << timer_vals[i] * 1e6 << "us" << std::endl;
+            *log_stream_ << "  residual: " << timings_.residual_s * 1e6 << "us" << std::endl;
+            *log_stream_ << "  jacobian: " << timings_.jacobian_s * 1e6 << "us" << std::endl;
+            *log_stream_ << "  hessian: " << timings_.hessian_s * 1e6 << "us" << std::endl;
+            *log_stream_ << "  solve: " << timings_.solve_s * 1e6 << "us" << std::endl;
+            *log_stream_ << "  update_vars: " << timings_.update_vars_s * 1e6 << "us" << std::endl;
+            if (timings_.schur.valid) {
+                *log_stream_ << "  schur (calls=" << timings_.schur.solve_calls << "):"
+                          << " prepare=" << timings_.schur.prepare_s * 1e6 << "us"
+                          << " assemble=" << timings_.schur.assemble_s * 1e6 << "us"
+                          << " eliminate=" << timings_.schur.eliminate_s * 1e6 << "us"
+                          << " reduced_solve=" << timings_.schur.reduced_solve_s * 1e6 << "us"
+                          << " backsub=" << timings_.schur.backsub_s * 1e6 << "us" << std::endl;
             }
             *log_stream_ << "Optimization " << (current_stats_.valid ? "SUCCESS" : "FAILED") << "\n";
             *log_stream_ << "Status: " << static_cast<int>(current_stats_.status) << "\n";

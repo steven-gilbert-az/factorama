@@ -445,6 +445,26 @@ PYBIND11_MODULE(_factorama, m) {
         .def_readwrite("rank", &factorama::OptimizerStats::rank)
         .def_readwrite("damping_parameter", &factorama::OptimizerStats::damping_parameter);
 
+    py::class_<factorama::SchurTimings>(m, "SchurTimings")
+        .def(py::init<>())
+        .def_readonly("valid", &factorama::SchurTimings::valid)
+        .def_readonly("prepare_s", &factorama::SchurTimings::prepare_s)
+        .def_readonly("assemble_s", &factorama::SchurTimings::assemble_s)
+        .def_readonly("eliminate_s", &factorama::SchurTimings::eliminate_s)
+        .def_readonly("reduced_solve_s", &factorama::SchurTimings::reduced_solve_s)
+        .def_readonly("backsub_s", &factorama::SchurTimings::backsub_s)
+        .def_readonly("solve_calls", &factorama::SchurTimings::solve_calls);
+
+    py::class_<factorama::OptimizerTimings>(m, "OptimizerTimings")
+        .def(py::init<>())
+        .def_readonly("total_s", &factorama::OptimizerTimings::total_s)
+        .def_readonly("residual_s", &factorama::OptimizerTimings::residual_s)
+        .def_readonly("jacobian_s", &factorama::OptimizerTimings::jacobian_s)
+        .def_readonly("hessian_s", &factorama::OptimizerTimings::hessian_s)
+        .def_readonly("solve_s", &factorama::OptimizerTimings::solve_s)
+        .def_readonly("update_vars_s", &factorama::OptimizerTimings::update_vars_s)
+        .def_readonly("schur", &factorama::OptimizerTimings::schur);
+
     // Bind main classes
     m.attr("AUTO_ID") = factorama::AUTO_ID;
 
@@ -538,6 +558,7 @@ PYBIND11_MODULE(_factorama, m) {
         .def("print_all_covariances",
              [](factorama::SparseOptimizer& optimizer) { optimizer.print_all_covariances(std::cout); })
         .def("settings", &factorama::SparseOptimizer::settings, py::return_value_policy::reference)
+        .def("timings", &factorama::SparseOptimizer::timings, py::return_value_policy::reference)
         .def_readwrite("initial_stats", &factorama::SparseOptimizer::initial_stats_)
         .def_readwrite("current_stats", &factorama::SparseOptimizer::current_stats_);
 

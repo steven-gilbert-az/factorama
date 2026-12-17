@@ -257,11 +257,7 @@ namespace
         double final_chi2 = 0.0;
         double total_ms = 0.0;
         double ms_per_iter = 0.0;
-        SparseOptimizer::PhaseTimings phases;
-        SchurSolver::BreakdownTimings schur_timings;
-        int reduced_nnz = 0;
-        int reduced_dof = 0;
-        bool reduced_dense = false;
+        OptimizerTimings timings;
         Eigen::VectorXd final_x;
         bool ok = false;
     };
@@ -297,11 +293,7 @@ namespace
         r.final_chi2 = opt.current_stats_.chi2;
         r.total_ms = std::chrono::duration<double, std::milli>(t1 - t0).count();
         r.ms_per_iter = r.iters > 0 ? r.total_ms / r.iters : 0.0;
-        r.phases = opt.phase_timings();
-        r.schur_timings = opt.schur_solver().timings();
-        r.reduced_nnz = opt.schur_solver().reduced_nnz();
-        r.reduced_dof = opt.schur_solver().primary_dof();
-        r.reduced_dense = opt.schur_solver().uses_dense_reduced_solver();
+        r.timings = opt.timings();
         r.final_x = built.graph->get_variable_vector();
         r.ok = opt.current_stats_.valid && r.iters == kBenchmarkIterations;
         return r;
@@ -309,11 +301,11 @@ namespace
 
     void PrintPhaseRow(const BenchResult& r)
     {
-        const double res_ms = r.phases.residual_s * 1e3;
-        const double jac_ms = r.phases.jacobian_s * 1e3;
-        const double hes_ms = r.phases.hessian_s * 1e3;
-        const double slv_ms = r.phases.solve_s * 1e3;
-        const double upd_ms = r.phases.update_vars_s * 1e3;
+        const double res_ms = r.timings.residual_s * 1e3;
+        const double jac_ms = r.timings.jacobian_s * 1e3;
+        const double hes_ms = r.timings.hessian_s * 1e3;
+        const double slv_ms = r.timings.solve_s * 1e3;
+        const double upd_ms = r.timings.update_vars_s * 1e3;
 
         std::cout << "  " << std::left << std::setw(22) << r.method_label
                   << std::right << std::fixed << std::setprecision(2)
@@ -370,8 +362,8 @@ int main()
         PrintPhaseRow(lm_schur);
 
         const double lm_speedup = lm_ldlt.total_ms / std::max(1e-9, lm_schur.total_ms);
-        const double lm_lin_ldlt = (lm_ldlt.phases.hessian_s + lm_ldlt.phases.solve_s) * 1e3;
-        const double lm_lin_schur = (lm_schur.phases.hessian_s + lm_schur.phases.solve_s) * 1e3;
+        const double lm_lin_ldlt = (lm_ldlt.timings.hessian_s + lm_ldlt.timings.solve_s) * 1e3;
+        const double lm_lin_schur = (lm_schur.timings.hessian_s + lm_schur.timings.solve_s) * 1e3;
         const double lm_lin_speedup = lm_lin_ldlt / std::max(1e-9, lm_lin_schur);
         const double lm_dx_diff = (lm_schur.final_x - lm_ldlt.final_x).norm();
 
@@ -379,15 +371,13 @@ int main()
                   << lm_lin_speedup << "x (hess+solve: " << lm_lin_ldlt << " -> " << lm_lin_schur << " ms) | "
                   << "iters=" << lm_ldlt.iters << "/" << lm_schur.iters << " | "
                   << "||x_diff|| = " << std::scientific << std::setprecision(2) << lm_dx_diff << "\n";
-        std::cout << "      Schur breakdown (calls=" << lm_schur.schur_timings.solve_calls
-                  << ", S=" << lm_schur.reduced_dof << "x" << lm_schur.reduced_dof
-                  << " " << (lm_schur.reduced_dense ? "DENSE" : "SPARSE")
-                  << " nnz=" << lm_schur.reduced_nnz << "): " << std::fixed << std::setprecision(2)
-                  << "prep=" << lm_schur.schur_timings.prepare_s * 1e3 << "ms, "
-                  << "asm=" << lm_schur.schur_timings.assemble_s * 1e3 << "ms, "
-                  << "elim=" << lm_schur.schur_timings.eliminate_s * 1e3 << "ms, "
-                  << "ldlt=" << lm_schur.schur_timings.reduced_ldlt_s * 1e3 << "ms, "
-                  << "backsub=" << lm_schur.schur_timings.backsub_s * 1e3 << "ms\n";
+        std::cout << "      Schur breakdown (calls=" << lm_schur.timings.schur.solve_calls << "): "
+                  << std::fixed << std::setprecision(2)
+                  << "prep=" << lm_schur.timings.schur.prepare_s * 1e3 << "ms, "
+                  << "asm=" << lm_schur.timings.schur.assemble_s * 1e3 << "ms, "
+                  << "elim=" << lm_schur.timings.schur.eliminate_s * 1e3 << "ms, "
+                  << "reduced=" << lm_schur.timings.schur.reduced_solve_s * 1e3 << "ms, "
+                  << "backsub=" << lm_schur.timings.schur.backsub_s * 1e3 << "ms\n";
 
         const auto gn_ldlt = RunBench(cfg, OptimizerMethod::GaussNewton, LinearSolverType::SparseLDLT, "GN + SparseLDLT");
         const auto gn_schur = RunBench(cfg, OptimizerMethod::GaussNewton, LinearSolverType::SchurComplement, "GN + Schur");
@@ -395,8 +385,8 @@ int main()
         PrintPhaseRow(gn_schur);
 
         const double gn_speedup = gn_ldlt.total_ms / std::max(1e-9, gn_schur.total_ms);
-        const double gn_lin_ldlt = (gn_ldlt.phases.hessian_s + gn_ldlt.phases.solve_s) * 1e3;
-        const double gn_lin_schur = (gn_schur.phases.hessian_s + gn_schur.phases.solve_s) * 1e3;
+        const double gn_lin_ldlt = (gn_ldlt.timings.hessian_s + gn_ldlt.timings.solve_s) * 1e3;
+        const double gn_lin_schur = (gn_schur.timings.hessian_s + gn_schur.timings.solve_s) * 1e3;
         const double gn_lin_speedup = gn_lin_ldlt / std::max(1e-9, gn_lin_schur);
         const double gn_dx_diff = (gn_schur.final_x - gn_ldlt.final_x).norm();
 

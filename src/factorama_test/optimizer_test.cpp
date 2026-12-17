@@ -527,6 +527,11 @@ TEST_CASE("SchurComplement matches SparseLDLT across BA, coupled landmarks, kern
                 REQUIRE(opt_schur.current_stats_.status == OptimizerStatus::SUCCESS);
                 REQUIRE(std::abs(opt_schur.current_stats_.chi2 - opt_ldlt.current_stats_.chi2) < 1e-8);
                 REQUIRE((g_schur->get_variable_vector() - g_ldlt->get_variable_vector()).norm() < 1e-8);
+                REQUIRE(opt_ldlt.timings().total_s >= 0.0);
+                REQUIRE_FALSE(opt_ldlt.timings().schur.valid);
+                REQUIRE(opt_schur.timings().total_s >= 0.0);
+                REQUIRE(opt_schur.timings().schur.valid);
+                REQUIRE(opt_schur.timings().schur.solve_calls > 0);
             }
         }
     }

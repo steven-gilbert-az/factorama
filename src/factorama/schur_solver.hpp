@@ -18,6 +18,20 @@ namespace factorama
     };
 
     /**
+     * @brief Per-phase timing breakdown for a Schur-complement optimization run
+     */
+    struct SchurTimings
+    {
+        bool valid = false;
+        double prepare_s = 0.0;
+        double assemble_s = 0.0;
+        double eliminate_s = 0.0;
+        double reduced_solve_s = 0.0;
+        double backsub_s = 0.0;
+        int solve_calls = 0;
+    };
+
+    /**
      * @brief Schur-complement linear solver for bundle-adjustment / SLAM normal equations
      *
      * Partitions active variables into primary variables (e.g., poses) and an independent
@@ -75,18 +89,8 @@ namespace factorama
         int reduced_nnz() const { return reduced_nnz_; }
         const SolverCache& reduced_solver_cache() const { return reduced_solver_cache_; }
 
-        struct BreakdownTimings
-        {
-            double prepare_s = 0.0;
-            double assemble_s = 0.0;
-            double eliminate_s = 0.0;
-            double reduced_ldlt_s = 0.0;
-            double backsub_s = 0.0;
-            int solve_calls = 0;
-        };
-
-        void reset_timings() { timings_ = BreakdownTimings{}; }
-        const BreakdownTimings& timings() const { return timings_; }
+        void reset_timings() { timings_ = SchurTimings{}; }
+        const SchurTimings& timings() const { return timings_; }
 
     private:
         using Mat63 = Eigen::Matrix<double, 6, 3>;
@@ -217,7 +221,7 @@ namespace factorama
         Eigen::VectorXd vec_scratch_;
 
         SolverCache reduced_solver_cache_;
-        BreakdownTimings timings_;
+        SchurTimings timings_;
     };
 
 } // namespace factorama

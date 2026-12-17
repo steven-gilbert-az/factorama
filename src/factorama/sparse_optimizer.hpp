@@ -112,6 +112,20 @@ namespace factorama
     };
 
     /**
+     * @brief Wall-clock timing breakdown (seconds) from the most recent optimize() call
+     */
+    struct OptimizerTimings
+    {
+        double total_s = 0.0;
+        double residual_s = 0.0;
+        double jacobian_s = 0.0;
+        double hessian_s = 0.0;
+        double solve_s = 0.0;
+        double update_vars_s = 0.0;
+        SchurTimings schur;
+    };
+
+    /**
      * @brief Sparse non-linear least squares optimizer
      *
      * Implements Gauss-Newton and Levenberg-Marquardt algorithms using Eigen's sparse
@@ -188,23 +202,11 @@ namespace factorama
          * The solver only repeats its pattern analysis when the graph structure changes.
          */
         const SolverCache& solver_cache() const { return solver_cache_; }
-        const SchurSolver& schur_solver() const { return schur_solver_; }
 
-        struct PhaseTimings
-        {
-            double residual_s = 0.0;
-            double jacobian_s = 0.0;
-            double hessian_s = 0.0;
-            double solve_s = 0.0;
-            double update_vars_s = 0.0;
-        };
-
-        PhaseTimings phase_timings() const
-        {
-            return {residual_stopwatch_.elapsed(), jacobian_stopwatch_.elapsed(),
-                    hessian_stopwatch_.elapsed(), solve_stopwatch_.elapsed(),
-                    update_vars_stopwatch_.elapsed()};
-        }
+        /**
+         * @brief Get timing breakdown from the most recent optimize() call
+         */
+        const OptimizerTimings& timings() const { return timings_; }
 
         OptimizerStats initial_stats_;
         OptimizerStats current_stats_;
@@ -293,12 +295,13 @@ namespace factorama
         void single_step_gauss_newton();
         void single_step_levenberg_marquardt();
 
-        // Stopwatches for gathering runtime profiling data
+        // Stopwatches and finalized timing breakdown from the last optimize() call
         Stopwatch residual_stopwatch_;
         Stopwatch jacobian_stopwatch_;
         Stopwatch hessian_stopwatch_;
         Stopwatch solve_stopwatch_;
         Stopwatch update_vars_stopwatch_;
+        OptimizerTimings timings_;
     };
 
 } // namespace factorama
