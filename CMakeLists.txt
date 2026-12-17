@@ -98,6 +98,7 @@ target_sources(factorama
         src/factorama/trapezoidal_integration_factor.cpp
         src/factorama/pose_between_factors.cpp
         src/factorama/random_utils.cpp
+        src/factorama/schur_solver.cpp
         src/factorama/solver_cache.cpp
 )
 
@@ -157,13 +158,20 @@ if(BUILD_TESTS)
     add_factorama_test(optimizer_test src/factorama_test/optimizer_test.cpp)
     add_factorama_test(stopwatch_test src/factorama_test/stopwatch_test.cpp)
     
-    # Solver benchmark executable (standalone, not a Catch2 test)
+    # Solver benchmark executables (standalone, not Catch2 tests)
     add_executable(solver_benchmark src/factorama_test/solver_benchmark.cpp)
     target_link_libraries(solver_benchmark
         PRIVATE
             factorama
     )
     target_compile_features(solver_benchmark PRIVATE cxx_std_17)
+
+    add_executable(slam_schur_benchmark src/factorama_test/slam_schur_benchmark.cpp)
+    target_link_libraries(slam_schur_benchmark
+        PRIVATE
+            factorama
+    )
+    target_compile_features(slam_schur_benchmark PRIVATE cxx_std_17)
     
     # Discover and register tests
     if(CMAKE_VERSION VERSION_GREATER_EQUAL 3.10)

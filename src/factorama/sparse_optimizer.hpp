@@ -3,6 +3,7 @@
 #include <cstddef>
 
 #include "factorama/factor_graph.hpp"
+#include "factorama/schur_solver.hpp"
 #include "factorama/solver_cache.hpp"
 #include "factorama/stopwatch.hpp"
 
@@ -16,6 +17,15 @@ namespace factorama
     {
         GaussNewton,       ///< Gauss-Newton method (faster, requires good initialization)
         LevenbergMarquardt ///< Levenberg-Marquardt method (more robust, handles poor initialization)
+    };
+
+    /**
+     * @brief Linear solver strategy for normal equations
+     */
+    enum class LinearSolverType
+    {
+        SparseLDLT,      ///< Direct sparse LDLT factorization of the full normal equations
+        SchurComplement  ///< Eliminate independent landmark blocks via Schur complement, then sparse LDLT
     };
 
     /**
@@ -42,6 +52,9 @@ namespace factorama
     {
         // Algorithm to use (GN or LM)
         OptimizerMethod method = OptimizerMethod::GaussNewton;
+
+        // Linear solver strategy for the normal equations
+        LinearSolverType linear_solver = LinearSolverType::SparseLDLT;
 
         // Maximum number of optimization iterations
         size_t max_num_iterations = 100;
@@ -175,6 +188,23 @@ namespace factorama
          * The solver only repeats its pattern analysis when the graph structure changes.
          */
         const SolverCache& solver_cache() const { return solver_cache_; }
+        const SchurSolver& schur_solver() const { return schur_solver_; }
+
+        struct PhaseTimings
+        {
+            double residual_s = 0.0;
+            double jacobian_s = 0.0;
+            double hessian_s = 0.0;
+            double solve_s = 0.0;
+            double update_vars_s = 0.0;
+        };
+
+        PhaseTimings phase_timings() const
+        {
+            return {residual_stopwatch_.elapsed(), jacobian_stopwatch_.elapsed(),
+                    hessian_stopwatch_.elapsed(), solve_stopwatch_.elapsed(),
+                    update_vars_stopwatch_.elapsed()};
+        }
 
         OptimizerStats initial_stats_;
         OptimizerStats current_stats_;
@@ -257,6 +287,7 @@ namespace factorama
 
         // Reusable solver state: pattern analysis and factorization
         SolverCache solver_cache_;
+        SchurSolver schur_solver_;
 
         // ---- Optimization Step Functions ----
         void single_step_gauss_newton();

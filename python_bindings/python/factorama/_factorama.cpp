@@ -406,6 +406,10 @@ PYBIND11_MODULE(_factorama, m) {
         .value("GaussNewton", factorama::OptimizerMethod::GaussNewton)
         .value("LevenbergMarquardt", factorama::OptimizerMethod::LevenbergMarquardt);
 
+    py::enum_<factorama::LinearSolverType>(m, "LinearSolverType")
+        .value("SparseLDLT", factorama::LinearSolverType::SparseLDLT)
+        .value("SchurComplement", factorama::LinearSolverType::SchurComplement);
+
     py::enum_<factorama::OptimizerStatus>(m, "OptimizerStatus")
         .value("SUCCESS", factorama::OptimizerStatus::SUCCESS)
         .value("RUNNING", factorama::OptimizerStatus::RUNNING)
@@ -418,6 +422,7 @@ PYBIND11_MODULE(_factorama, m) {
     py::class_<factorama::OptimizerSettings>(m, "OptimizerSettings")
         .def(py::init<>())
         .def_readwrite("method", &factorama::OptimizerSettings::method)
+        .def_readwrite("linear_solver", &factorama::OptimizerSettings::linear_solver)
         .def_readwrite("max_num_iterations", &factorama::OptimizerSettings::max_num_iterations)
         .def_readwrite("step_tolerance", &factorama::OptimizerSettings::step_tolerance)
         .def_readwrite("residual_tolerance", &factorama::OptimizerSettings::residual_tolerance)

@@ -10,6 +10,7 @@
 #include "factorama/factor_graph.hpp"
 #include "factorama/kernels.hpp"
 #include "factorama/bearing_observation_factor.hpp"
+#include "factorama/generic_between_factor.hpp"
 #include "factorama/generic_prior_factor.hpp"
 #include "factorama/position_variable.hpp"
 #include "factorama/pose_variable.hpp"
@@ -462,4 +463,104 @@ TEST_CASE("SparseOptimizer stop_flag cancels cleanly", "[optimizer][stop_flag]")
         REQUIRE(opt.current_stats_.current_iteration >= 1);
         REQUIRE(opt.current_stats_.current_iteration < 20);
     }
+}
+
+TEST_CASE("SchurComplement matches SparseLDLT across BA, coupled landmarks, kernels, and fallback",
+          "[optimizer][schur]")
+{
+    auto build_ba_graph = [](bool couple_two_landmarks, bool with_huber_and_disabled) {
+        auto graph = std::make_shared<FactorGraph>();
+        std::vector<Eigen::Matrix<double, 6, 1>> gt_camera_poses;
+        std::vector<Eigen::Vector3d> gt_landmark_positions;
+        CreateSimpleScenario(gt_camera_poses, gt_landmark_positions);
+        *graph = CreateGraphWithLandmarks(gt_camera_poses, gt_landmark_positions, true, false, true, 0.04, 1.0);
+
+        if (couple_two_landmarks) {
+            auto lms = graph->get_variables_of_type<PositionVariable>();
+            REQUIRE(lms.size() >= 2);
+            auto diff = graph->emplace_variable<GenericVariable>(Eigen::Vector3d(lms[1]->pos_W() - lms[0]->pos_W()));
+            diff->set_constant(true);
+            graph->emplace_factor<GenericBetweenFactor>(lms[0], lms[1], diff, 0.5);
+        }
+
+        if (with_huber_and_disabled) {
+            auto kernel = std::make_shared<HuberKernel>(1.5);
+            const auto& factors = graph->get_all_factors();
+            for (size_t i = 0; i < factors.size(); ++i) {
+                if (factors[i]->type() == FactorType::bearing_observation) {
+                    factors[i]->set_kernel(kernel);
+                    if (i % 7 == 0) {
+                        factors[i]->set_enabled(false);
+                    }
+                }
+            }
+        }
+
+        graph->finalize_structure();
+        return graph;
+    };
+
+    for (bool couple : {false, true}) {
+        for (bool robust : {false, true}) {
+            for (OptimizerMethod method : {OptimizerMethod::GaussNewton, OptimizerMethod::LevenbergMarquardt}) {
+                auto g_ldlt = build_ba_graph(couple, robust);
+                auto g_schur = build_ba_graph(couple, robust);
+
+                OptimizerSettings settings;
+                settings.method = method;
+                settings.max_num_iterations = 15;
+                settings.step_tolerance = 1e-10;
+                settings.residual_tolerance = 1e-10;
+                settings.verbose = false;
+
+                SparseOptimizer opt_ldlt;
+                settings.linear_solver = LinearSolverType::SparseLDLT;
+                opt_ldlt.setup(g_ldlt, settings);
+                opt_ldlt.optimize();
+
+                SparseOptimizer opt_schur;
+                settings.linear_solver = LinearSolverType::SchurComplement;
+                opt_schur.setup(g_schur, settings);
+                opt_schur.optimize();
+
+                REQUIRE(opt_ldlt.current_stats_.status == OptimizerStatus::SUCCESS);
+                REQUIRE(opt_schur.current_stats_.status == OptimizerStatus::SUCCESS);
+                REQUIRE(std::abs(opt_schur.current_stats_.chi2 - opt_ldlt.current_stats_.chi2) < 1e-8);
+                REQUIRE((g_schur->get_variable_vector() - g_ldlt->get_variable_vector()).norm() < 1e-8);
+            }
+        }
+    }
+
+    // Pure pose graph (no landmarks): SchurComplement must fall back cleanly to SparseLDLT
+    auto build_pose_only_graph = []() {
+        auto g = std::make_shared<FactorGraph>();
+        auto p0 = g->emplace_variable<PoseVariable>(Eigen::Vector3d(0.0, 0.0, 0.0), Eigen::Matrix3d::Identity());
+        auto p1 = g->emplace_variable<PoseVariable>(Eigen::Vector3d(1.2, -0.3, 0.1), Eigen::Matrix3d::Identity());
+        auto p2 = g->emplace_variable<PoseVariable>(Eigen::Vector3d(2.1, 0.2, -0.1), Eigen::Matrix3d::Identity());
+        p0->set_constant(true);
+        auto step = g->emplace_variable<PoseVariable>(Eigen::Vector3d(1.0, 0.0, 0.0), Eigen::Matrix3d::Identity());
+        step->set_constant(true);
+        g->emplace_factor<PoseBetweenFactor>(p0, p1, step, 0.1, 0.05);
+        g->emplace_factor<PoseBetweenFactor>(p1, p2, step, 0.1, 0.05);
+        g->emplace_factor<PosePriorFactor>(p2, Eigen::Vector3d(2.0, 0.0, 0.0), Eigen::Matrix3d::Identity(), 0.2, 0.1);
+        g->finalize_structure();
+        return g;
+    };
+
+    auto g_pose_ldlt = build_pose_only_graph();
+    auto g_pose_schur = build_pose_only_graph();
+    OptimizerSettings pose_settings;
+    pose_settings.method = OptimizerMethod::LevenbergMarquardt;
+    pose_settings.linear_solver = LinearSolverType::SparseLDLT;
+    SparseOptimizer opt_p1;
+    opt_p1.setup(g_pose_ldlt, pose_settings);
+    opt_p1.optimize();
+
+    pose_settings.linear_solver = LinearSolverType::SchurComplement;
+    SparseOptimizer opt_p2;
+    opt_p2.setup(g_pose_schur, pose_settings);
+    opt_p2.optimize();
+
+    REQUIRE(opt_p2.current_stats_.status == OptimizerStatus::SUCCESS);
+    REQUIRE((g_pose_schur->get_variable_vector() - g_pose_ldlt->get_variable_vector()).norm() < 1e-10);
 }

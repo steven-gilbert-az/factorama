@@ -56,58 +56,100 @@ namespace factorama
         const Eigen::SparseMatrix<double>& J = graph_->compute_sparse_jacobian_matrix();
         jacobian_stopwatch_.stop();
 
-        // Step 2: Form normal equations
-        hessian_stopwatch_.start();
-        H_ = J.transpose() * J;
-        b_.noalias() = J.transpose() * residual1_;
-        b_ *= -1.0;
-        hessian_stopwatch_.stop();
+        // Step 2 & 3: Form and solve normal equations (Schur complement or full sparse LDLT)
+        Eigen::VectorXd dx;
+        const bool use_schur =
+            (settings_.linear_solver == LinearSolverType::SchurComplement) &&
+            schur_solver_.prepare_structure(*graph_, J);
 
+        if (use_schur) {
+            hessian_stopwatch_.start();
+            schur_solver_.assemble(J, residual1_);
+            hessian_stopwatch_.stop();
 
-        // Step 3: Solve H dx = b using sparse LDLT
-        solve_stopwatch_.start();
-        solver_cache_.update(H_, graph_->structure_revision());
-        if (solver_cache_.info() != Eigen::Success) {
-            current_stats_.valid = false;
-            current_stats_.status = OptimizerStatus::FAILED;
-            if (should_log()) {
-                *log_stream_ << "[SparseOptimizer] Sparse Cholesky factorization failed.\n";
+            double min_diag = 0.0;
+            double max_diag = 0.0;
+            solve_stopwatch_.start();
+            const SchurSolveStatus schur_status = schur_solver_.solve(0.0, dx, &min_diag, &max_diag);
+            solve_stopwatch_.stop();
+
+            if (schur_status == SchurSolveStatus::SINGULAR) {
+                current_stats_.valid = false;
+                current_stats_.status = OptimizerStatus::SINGULAR_HESSIAN;
+                if (should_log()) {
+                    *log_stream_ << "[SparseOptimizer] Schur Hessian is singular (min diagonal = " << min_diag << ")\n";
+                }
+                return;
             }
-            return;
-        }
-
-        // Check for singular/ill-conditioned matrix via diagonal elements
-        const HessianCondition condition = assess_hessian_condition(solver_cache_.vectorD());
-        solve_stopwatch_.stop();
-
-        if (condition.is_singular()) {
-            current_stats_.valid = false;
-            current_stats_.status = OptimizerStatus::SINGULAR_HESSIAN;
-            if (should_log()) {
-                *log_stream_ << "[SparseOptimizer] Hessian is singular (min diagonal = " << condition.min_diag << ")\n";
+            if (schur_status == SchurSolveStatus::ILL_CONDITIONED) {
+                current_stats_.valid = false;
+                current_stats_.status = OptimizerStatus::ILL_CONDITIONED;
+                if (should_log()) {
+                    *log_stream_ << "[SparseOptimizer] Schur Hessian is ill-conditioned (condition estimate = "
+                              << (min_diag > 0.0 ? max_diag / min_diag : 0.0) << ")\n";
+                }
+                return;
             }
-            return;
-        }
-
-        // Check condition number estimate: max/min diagonal ratio
-        if (condition.is_ill_conditioned()) {
-            current_stats_.valid = false;
-            current_stats_.status = OptimizerStatus::ILL_CONDITIONED;
-            if (should_log()) {
-                *log_stream_ << "[SparseOptimizer] Hessian is ill-conditioned (condition estimate = "
-                          << condition.condition_estimate() << ")\n";
+            if (schur_status != SchurSolveStatus::SUCCESS) {
+                current_stats_.valid = false;
+                current_stats_.status = OptimizerStatus::FAILED;
+                if (should_log()) {
+                    *log_stream_ << "[SparseOptimizer] Schur complement solve failed.\n";
+                }
+                return;
             }
-            return;
-        }
+        } else {
+            hessian_stopwatch_.start();
+            H_ = J.transpose() * J;
+            b_.noalias() = J.transpose() * residual1_;
+            b_ *= -1.0;
+            hessian_stopwatch_.stop();
 
-        Eigen::VectorXd dx = solver_cache_.solve(b_);
-        if (solver_cache_.info() != Eigen::Success) {
-            current_stats_.valid = false;
-            current_stats_.status = OptimizerStatus::FAILED;
-            if (should_log()) {
-                *log_stream_ << "[SparseOptimizer] Failed to solve linear system.\n";
+            // Step 3: Solve H dx = b using sparse LDLT
+            solve_stopwatch_.start();
+            solver_cache_.update(H_, graph_->structure_revision());
+            if (solver_cache_.info() != Eigen::Success) {
+                current_stats_.valid = false;
+                current_stats_.status = OptimizerStatus::FAILED;
+                if (should_log()) {
+                    *log_stream_ << "[SparseOptimizer] Sparse Cholesky factorization failed.\n";
+                }
+                return;
             }
-            return;
+
+            // Check for singular/ill-conditioned matrix via diagonal elements
+            const HessianCondition condition = assess_hessian_condition(solver_cache_.vectorD());
+            solve_stopwatch_.stop();
+
+            if (condition.is_singular()) {
+                current_stats_.valid = false;
+                current_stats_.status = OptimizerStatus::SINGULAR_HESSIAN;
+                if (should_log()) {
+                    *log_stream_ << "[SparseOptimizer] Hessian is singular (min diagonal = " << condition.min_diag << ")\n";
+                }
+                return;
+            }
+
+            // Check condition number estimate: max/min diagonal ratio
+            if (condition.is_ill_conditioned()) {
+                current_stats_.valid = false;
+                current_stats_.status = OptimizerStatus::ILL_CONDITIONED;
+                if (should_log()) {
+                    *log_stream_ << "[SparseOptimizer] Hessian is ill-conditioned (condition estimate = "
+                              << condition.condition_estimate() << ")\n";
+                }
+                return;
+            }
+
+            dx = solver_cache_.solve(b_);
+            if (solver_cache_.info() != Eigen::Success) {
+                current_stats_.valid = false;
+                current_stats_.status = OptimizerStatus::FAILED;
+                if (should_log()) {
+                    *log_stream_ << "[SparseOptimizer] Failed to solve linear system.\n";
+                }
+                return;
+            }
         }
 
         dx *= settings_.learning_rate;
@@ -154,6 +196,7 @@ namespace factorama
         // A different graph needs a fresh pattern analysis
         if (graph_.get() != graph_ptr.get()) {
             solver_cache_.invalidate();
+            schur_solver_.invalidate();
         }
 
         graph_ = graph_ptr;
@@ -188,6 +231,7 @@ namespace factorama
         hessian_stopwatch_.reset();
         solve_stopwatch_.reset();
         update_vars_stopwatch_.reset();
+        schur_solver_.reset_timings();
 
         // Store the initial residual for convergence checking. The first step reuses it.
         graph_->compute_full_residual_vector(residual1_);
@@ -392,10 +436,18 @@ namespace factorama
 
         // The normal equations only change when the variables change, not when the damping
         // changes, so build them once and adjust only the diagonal for each retry.
+        const bool use_schur =
+            (settings_.linear_solver == LinearSolverType::SchurComplement) &&
+            schur_solver_.prepare_structure(*graph_, J);
+
         hessian_stopwatch_.start();
-        H_ = J.transpose() * J;
-        b_.noalias() = J.transpose() * residual1_;
-        b_ *= -1.0;
+        if (use_schur) {
+            schur_solver_.assemble(J, residual1_);
+        } else {
+            H_ = J.transpose() * J;
+            b_.noalias() = J.transpose() * residual1_;
+            b_ *= -1.0;
+        }
         hessian_stopwatch_.stop();
 
         const auto& variables = graph_->get_all_variables();
@@ -417,58 +469,77 @@ namespace factorama
                 break;
             }
 
-            // Step 2: Update the damping: H = J^T J + λI
-            const double lambda_delta = current_stats_.damping_parameter - applied_lambda;
-            if (lambda_delta != 0.0) {
-                for (int i = 0; i < H_.outerSize(); ++i) {
-                    H_.coeffRef(i, i) += lambda_delta;
-                }
-                applied_lambda = current_stats_.damping_parameter;
-            }
-
-            // Step 3: Solve damped system
-            solve_stopwatch_.start();
-            solver_cache_.update(H_, graph_->structure_revision());
-            if (solver_cache_.info() != Eigen::Success) {
+            if (use_schur) {
+                double min_diag = 0.0;
+                double max_diag = 0.0;
+                solve_stopwatch_.start();
+                const SchurSolveStatus schur_status =
+                    schur_solver_.solve(current_stats_.damping_parameter, dx, &min_diag, &max_diag);
                 solve_stopwatch_.stop();
-                // If factorization fails, increase damping and try again
-                current_stats_.damping_parameter *= settings_.lambda_up_factor;
-                lm_attempts++;
-                if (should_log()) {
-                    *log_stream_ << "[LM] Factorization failed, increasing lambda to " << current_stats_.damping_parameter
-                              << "\n";
+
+                if (schur_status != SchurSolveStatus::SUCCESS) {
+                    current_stats_.damping_parameter *= settings_.lambda_up_factor;
+                    lm_attempts++;
+                    if (should_log()) {
+                        *log_stream_ << "[LM] Schur solve failed (min diag=" << min_diag
+                                  << "), increasing lambda to " << current_stats_.damping_parameter << "\n";
+                    }
+                    continue;
                 }
-                continue;
-            }
+            } else {
+                // Step 2: Update the damping: H = J^T J + λI
+                const double lambda_delta = current_stats_.damping_parameter - applied_lambda;
+                if (lambda_delta != 0.0) {
+                    for (int i = 0; i < H_.outerSize(); ++i) {
+                        H_.coeffRef(i, i) += lambda_delta;
+                    }
+                    applied_lambda = current_stats_.damping_parameter;
+                }
 
-            // Check for singular/ill-conditioned matrix via diagonal elements
-            const HessianCondition condition = assess_hessian_condition(solver_cache_.vectorD());
+                // Step 3: Solve damped system
+                solve_stopwatch_.start();
+                solver_cache_.update(H_, graph_->structure_revision());
+                if (solver_cache_.info() != Eigen::Success) {
+                    solve_stopwatch_.stop();
+                    // If factorization fails, increase damping and try again
+                    current_stats_.damping_parameter *= settings_.lambda_up_factor;
+                    lm_attempts++;
+                    if (should_log()) {
+                        *log_stream_ << "[LM] Factorization failed, increasing lambda to " << current_stats_.damping_parameter
+                                  << "\n";
+                    }
+                    continue;
+                }
 
-            if (!condition.is_usable()) {
+                // Check for singular/ill-conditioned matrix via diagonal elements
+                const HessianCondition condition = assess_hessian_condition(solver_cache_.vectorD());
+
+                if (!condition.is_usable()) {
+                    solve_stopwatch_.stop();
+                    // Hessian is ill-conditioned, increase damping and try again
+                    current_stats_.damping_parameter *= settings_.lambda_up_factor;
+                    lm_attempts++;
+                    if (should_log()) {
+                        *log_stream_ << "[LM] Hessian is " << (condition.is_singular() ? "singular" : "ill-conditioned")
+                                  << " (min diag=" << condition.min_diag
+                                  << ", cond est=" << condition.condition_estimate()
+                                  << "), increasing lambda to " << current_stats_.damping_parameter << "\n";
+                    }
+                    continue;
+                }
+
+                dx = solver_cache_.solve(b_);
+                if (solver_cache_.info() != Eigen::Success) {
+                    solve_stopwatch_.stop();
+                    current_stats_.damping_parameter *= settings_.lambda_up_factor;
+                    lm_attempts++;
+                    if (should_log()) {
+                        *log_stream_ << "[LM] Solve failed, increasing lambda to " << current_stats_.damping_parameter << "\n";
+                    }
+                    continue;
+                }
                 solve_stopwatch_.stop();
-                // Hessian is ill-conditioned, increase damping and try again
-                current_stats_.damping_parameter *= settings_.lambda_up_factor;
-                lm_attempts++;
-                if (should_log()) {
-                    *log_stream_ << "[LM] Hessian is " << (condition.is_singular() ? "singular" : "ill-conditioned")
-                              << " (min diag=" << condition.min_diag
-                              << ", cond est=" << condition.condition_estimate()
-                              << "), increasing lambda to " << current_stats_.damping_parameter << "\n";
-                }
-                continue;
             }
-
-            dx = solver_cache_.solve(b_);
-            if (solver_cache_.info() != Eigen::Success) {
-                solve_stopwatch_.stop();
-                current_stats_.damping_parameter *= settings_.lambda_up_factor;
-                lm_attempts++;
-                if (should_log()) {
-                    *log_stream_ << "[LM] Solve failed, increasing lambda to " << current_stats_.damping_parameter << "\n";
-                }
-                continue;
-            }
-            solve_stopwatch_.stop();
 
             dx *= settings_.learning_rate;
 
