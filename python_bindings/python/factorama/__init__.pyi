@@ -10,6 +10,10 @@ from factorama._factorama import BearingObservationFactor
 from factorama._factorama import BearingObservationFactor2D
 from factorama._factorama import BearingProjectionFactor2D
 from factorama._factorama import CoordinateTransformFactor
+from factorama._factorama import ImuNoiseParams
+from factorama._factorama import ImuPredictedState
+from factorama._factorama import ImuPreintegrationFactor
+from factorama._factorama import ImuPreintegrator
 from factorama._factorama import MarginalizationPriorFactor
 from factorama._factorama import SimilarityTransformVariable
 from factorama._factorama import PosePriorFactor
@@ -71,5 +75,5 @@ def PlotFactorGraph(
     plot_3d: bool = True
 ) -> Any: ...
 
-__all__: list[str] = ['AUTO_ID', 'BearingObservationFactor', 'BearingObservationFactor2D', 'BearingProjectionFactor2D', 'CoordinateTransformFactor', 'MarginalizationPriorFactor', 'SimilarityTransformVariable', 'PosePriorFactor', 'PoseBetweenFactor', 'CoordinateTransformType', 'ExpMapSO3', 'Factor', 'FactorGraph', 'FactorType', 'GenericBetweenFactor', 'GenericPriorFactor', 'GenericVariable', 'HuberKernel', 'InverseRangeBearingFactor', 'InverseRangeVariable', 'KinematicSigmas', 'LinearDifferenceFactor', 'LinearSolverType', 'LinearVelocityFactor', 'LogMapSO3', 'OptimizerMethod', 'OptimizerSettings', 'OptimizerStats', 'OptimizerStatus', 'OptimizerTimings', 'OrientationBetweenFactor', 'PlaneFactor', 'PlanePriorFactor', 'PlaneVariable', 'PlotFactorGraph', 'Pose2DBetweenFactor', 'Pose2DPriorFactor', 'Pose2DVariable', 'PoseKinematicState', 'PoseOrientationBetweenFactor', 'PoseOrientationPriorFactor', 'PosePositionBetweenFactor', 'PosePositionPriorFactor', 'PoseVariable', 'PositionKinematicState', 'PositionVariable', 'RangeBearingFactor2D', 'ResidualKernel', 'RotationPriorFactor', 'RotationVariable', 'SchurTimings', 'SparseOptimizer', 'TrapezoidalIntegrationFactor', 'Variable', 'VariableType', 'connect_kinematics']
+__all__: list[str] = ['AUTO_ID', 'BearingObservationFactor', 'BearingObservationFactor2D', 'BearingProjectionFactor2D', 'CoordinateTransformFactor', 'ImuNoiseParams', 'ImuPredictedState', 'ImuPreintegrationFactor', 'ImuPreintegrator', 'MarginalizationPriorFactor', 'SimilarityTransformVariable', 'PosePriorFactor', 'PoseBetweenFactor', 'CoordinateTransformType', 'ExpMapSO3', 'Factor', 'FactorGraph', 'FactorType', 'GenericBetweenFactor', 'GenericPriorFactor', 'GenericVariable', 'HuberKernel', 'InverseRangeBearingFactor', 'InverseRangeVariable', 'KinematicSigmas', 'LinearDifferenceFactor', 'LinearSolverType', 'LinearVelocityFactor', 'LogMapSO3', 'OptimizerMethod', 'OptimizerSettings', 'OptimizerStats', 'OptimizerStatus', 'OptimizerTimings', 'OrientationBetweenFactor', 'PlaneFactor', 'PlanePriorFactor', 'PlaneVariable', 'PlotFactorGraph', 'Pose2DBetweenFactor', 'Pose2DPriorFactor', 'Pose2DVariable', 'PoseKinematicState', 'PoseOrientationBetweenFactor', 'PoseOrientationPriorFactor', 'PosePositionBetweenFactor', 'PosePositionPriorFactor', 'PoseVariable', 'PositionKinematicState', 'PositionVariable', 'RangeBearingFactor2D', 'ResidualKernel', 'RotationPriorFactor', 'RotationVariable', 'SchurTimings', 'SparseOptimizer', 'TrapezoidalIntegrationFactor', 'Variable', 'VariableType', 'connect_kinematics']
 __version__: str

@@ -108,4 +108,17 @@ namespace factorama
                (1.0 - half_theta * cot_half_theta) * (axis * axis.transpose()) - half_theta * K;
     }
 
+    Eigen::Matrix3d compute_right_jacobian_so3(const Eigen::Vector3d& omega)
+    {
+        const double theta = omega.norm();
+        const Eigen::Matrix3d W = skew_symmetric(omega);
+        if (theta < 1e-6) {
+            return Eigen::Matrix3d::Identity() - 0.5 * W + (1.0 / 6.0) * (W * W);
+        }
+        const double theta2 = theta * theta;
+        const double theta3 = theta2 * theta;
+        return Eigen::Matrix3d::Identity() - ((1.0 - std::cos(theta)) / theta2) * W +
+               ((theta - std::sin(theta)) / theta3) * (W * W);
+    }
+
 } // namespace factorama

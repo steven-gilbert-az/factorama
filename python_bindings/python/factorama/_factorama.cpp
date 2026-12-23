@@ -36,6 +36,8 @@
 #include <factorama/linear_velocity_factor.hpp>
 #include <factorama/linear_difference_factor.hpp>
 #include <factorama/trapezoidal_integration_factor.hpp>
+#include <factorama/imu_preintegrator.hpp>
+#include <factorama/imu_preintegration_factor.hpp>
 #include <factorama/orientation_between_factor.hpp>
 #include <factorama/kinematic_state.hpp>
 #include <factorama/pose_prior_factors.hpp>
@@ -93,6 +95,7 @@ PYBIND11_MODULE(_factorama, m) {
         .value("pose_prior", factorama::FactorType::pose_prior)
         .value("pose_between", factorama::FactorType::pose_between)
         .value("marginalization_prior", factorama::FactorType::marginalization_prior)
+        .value("imu_preintegration", factorama::FactorType::imu_preintegration)
         .value("custom", factorama::FactorType::custom);
 
     // Bind base classes
@@ -258,6 +261,55 @@ PYBIND11_MODULE(_factorama, m) {
              py::arg("dt"), py::arg("sigma") = 1.0, py::arg("initial_index") = 0)
         .def("dt", &factorama::TrapezoidalIntegrationFactor::dt)
         .def("initial_index", &factorama::TrapezoidalIntegrationFactor::initial_index);
+
+    py::class_<factorama::ImuNoiseParams>(m, "ImuNoiseParams")
+        .def(py::init<>())
+        .def_readwrite("gyro_noise_density", &factorama::ImuNoiseParams::gyro_noise_density)
+        .def_readwrite("accel_noise_density", &factorama::ImuNoiseParams::accel_noise_density)
+        .def_readwrite("integration_sigma", &factorama::ImuNoiseParams::integration_sigma)
+        .def_readwrite("gravity_W", &factorama::ImuNoiseParams::gravity_W);
+
+    py::class_<factorama::ImuPredictedState>(m, "ImuPredictedState")
+        .def(py::init<>())
+        .def_readwrite("pos_W", &factorama::ImuPredictedState::pos_W)
+        .def_readwrite("dcm_BW", &factorama::ImuPredictedState::dcm_BW)
+        .def_readwrite("vel_W", &factorama::ImuPredictedState::vel_W);
+
+    py::class_<factorama::ImuPreintegrator>(m, "ImuPreintegrator")
+        .def(py::init<const factorama::ImuNoiseParams&, const Eigen::Vector3d&, const Eigen::Vector3d&>(),
+             py::arg("params") = factorama::ImuNoiseParams{},
+             py::arg("accel_bias_init") = Eigen::Vector3d::Zero(),
+             py::arg("gyro_bias_init") = Eigen::Vector3d::Zero())
+        .def("reset", &factorama::ImuPreintegrator::reset,
+             py::arg("accel_bias_init"), py::arg("gyro_bias_init"))
+        .def("integrate", &factorama::ImuPreintegrator::integrate,
+             py::arg("accel_B_meas"), py::arg("gyro_B_meas"), py::arg("dt"))
+        .def("corrected_delta_R", &factorama::ImuPreintegrator::corrected_delta_R, py::arg("gyro_bias"))
+        .def("corrected_delta_v", &factorama::ImuPreintegrator::corrected_delta_v,
+             py::arg("accel_bias"), py::arg("gyro_bias"))
+        .def("corrected_delta_p", &factorama::ImuPreintegrator::corrected_delta_p,
+             py::arg("accel_bias"), py::arg("gyro_bias"))
+        .def("predict",
+             py::overload_cast<const factorama::PoseVariable&, const Eigen::Vector3d&, const Eigen::Vector3d&, const Eigen::Vector3d&>(
+                 &factorama::ImuPreintegrator::predict, py::const_),
+             py::arg("pose_i"), py::arg("vel_i_W"), py::arg("accel_bias"), py::arg("gyro_bias"))
+        .def("delta_R", &factorama::ImuPreintegrator::delta_R)
+        .def("delta_v", &factorama::ImuPreintegrator::delta_v)
+        .def("delta_p", &factorama::ImuPreintegrator::delta_p)
+        .def("total_dt", &factorama::ImuPreintegrator::total_dt)
+        .def("num_samples", &factorama::ImuPreintegrator::num_samples)
+        .def("covariance", &factorama::ImuPreintegrator::covariance);
+
+    py::class_<factorama::ImuPreintegrationFactor, std::shared_ptr<factorama::ImuPreintegrationFactor>, factorama::Factor>(m, "ImuPreintegrationFactor")
+        .def(py::init<int, std::shared_ptr<factorama::PoseVariable>, std::shared_ptr<factorama::Variable>,
+                      std::shared_ptr<factorama::PoseVariable>, std::shared_ptr<factorama::Variable>,
+                      std::shared_ptr<factorama::Variable>, const factorama::ImuPreintegrator&>(),
+             "Create an ImuPreintegrationFactor",
+             py::arg("id"), py::arg("pose_i"), py::arg("vel_i"),
+             py::arg("pose_j"), py::arg("vel_j"), py::arg("bias_i"),
+             py::arg("preintegrator"))
+        .def("dt", &factorama::ImuPreintegrationFactor::dt)
+        .def("preintegrator", &factorama::ImuPreintegrationFactor::preintegrator, py::return_value_policy::reference_internal);
 
     py::class_<factorama::LinearDifferenceFactor, std::shared_ptr<factorama::LinearDifferenceFactor>, factorama::Factor>(m, "LinearDifferenceFactor")
         .def(py::init<int, std::shared_ptr<factorama::Variable>, std::shared_ptr<factorama::Variable>, const Eigen::VectorXd&, double, int>(),

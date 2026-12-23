@@ -6,7 +6,7 @@ import numpy
 import numpy.typing
 import scipy.sparse
 import typing
-__all__: list[str] = ['AUTO_ID', 'BearingObservationFactor', 'BearingObservationFactor2D', 'BearingProjectionFactor2D', 'CoordinateTransformFactor', 'MarginalizationPriorFactor', 'SimilarityTransformVariable', 'PosePriorFactor', 'PoseBetweenFactor', 'CoordinateTransformType', 'ExpMapSO3', 'Factor', 'FactorGraph', 'FactorType', 'GenericBetweenFactor', 'GenericPriorFactor', 'GenericVariable', 'HuberKernel', 'InverseRangeBearingFactor', 'InverseRangeVariable', 'KinematicSigmas', 'LinearDifferenceFactor', 'LinearSolverType', 'LinearVelocityFactor', 'LogMapSO3', 'OptimizerMethod', 'OptimizerSettings', 'OptimizerStats', 'OptimizerStatus', 'OptimizerTimings', 'OrientationBetweenFactor', 'PlaneFactor', 'PlanePriorFactor', 'PlaneVariable', 'Pose2DBetweenFactor', 'Pose2DPriorFactor', 'Pose2DVariable', 'PoseKinematicState', 'PoseOrientationBetweenFactor', 'PoseOrientationPriorFactor', 'PosePositionBetweenFactor', 'PosePositionPriorFactor', 'PoseVariable', 'PositionKinematicState', 'PositionVariable', 'RangeBearingFactor2D', 'ResidualKernel', 'RotationPriorFactor', 'RotationVariable', 'SchurTimings', 'SparseOptimizer', 'TrapezoidalIntegrationFactor', 'Variable', 'VariableType', 'connect_kinematics']
+__all__: list[str] = ['AUTO_ID', 'BearingObservationFactor', 'BearingObservationFactor2D', 'BearingProjectionFactor2D', 'CoordinateTransformFactor', 'ImuNoiseParams', 'ImuPredictedState', 'ImuPreintegrationFactor', 'ImuPreintegrator', 'MarginalizationPriorFactor', 'SimilarityTransformVariable', 'PosePriorFactor', 'PoseBetweenFactor', 'CoordinateTransformType', 'ExpMapSO3', 'Factor', 'FactorGraph', 'FactorType', 'GenericBetweenFactor', 'GenericPriorFactor', 'GenericVariable', 'HuberKernel', 'InverseRangeBearingFactor', 'InverseRangeVariable', 'KinematicSigmas', 'LinearDifferenceFactor', 'LinearSolverType', 'LinearVelocityFactor', 'LogMapSO3', 'OptimizerMethod', 'OptimizerSettings', 'OptimizerStats', 'OptimizerStatus', 'OptimizerTimings', 'OrientationBetweenFactor', 'PlaneFactor', 'PlanePriorFactor', 'PlaneVariable', 'Pose2DBetweenFactor', 'Pose2DPriorFactor', 'Pose2DVariable', 'PoseKinematicState', 'PoseOrientationBetweenFactor', 'PoseOrientationPriorFactor', 'PosePositionBetweenFactor', 'PosePositionPriorFactor', 'PoseVariable', 'PositionKinematicState', 'PositionVariable', 'RangeBearingFactor2D', 'ResidualKernel', 'RotationPriorFactor', 'RotationVariable', 'SchurTimings', 'SparseOptimizer', 'TrapezoidalIntegrationFactor', 'Variable', 'VariableType', 'connect_kinematics']
 class BearingObservationFactor(Factor):
     def __init__(self, id: typing.SupportsInt, pose_var: PoseVariable, landmark_var: PositionVariable, bearing_C_observed: typing.Annotated[numpy.typing.ArrayLike, numpy.float64, "[3, 1]"], angle_sigma: typing.SupportsFloat = 1.0) -> None:
         """
@@ -270,6 +270,7 @@ class FactorType:
     linear_velocity: typing.ClassVar[FactorType]  # value = <FactorType.linear_velocity: 18>
     orientation_between: typing.ClassVar[FactorType]  # value = <FactorType.orientation_between: 20>
     rotation_prior: typing.ClassVar[FactorType]  # value = <FactorType.rotation_prior: 15>
+    imu_preintegration: typing.ClassVar[FactorType]  # value = <FactorType.imu_preintegration: 25>
     marginalization_prior: typing.ClassVar[FactorType]  # value = <FactorType.marginalization_prior: 24>
     pose_between: typing.ClassVar[FactorType]  # value = <FactorType.pose_between: 23>
     pose_prior: typing.ClassVar[FactorType]  # value = <FactorType.pose_prior: 22>
@@ -930,6 +931,55 @@ class SparseOptimizer:
     def setup(self, arg0: FactorGraph, arg1: OptimizerSettings) -> None:
         ...
     def timings(self) -> OptimizerTimings:
+        ...
+class ImuNoiseParams:
+    gyro_noise_density: float
+    accel_noise_density: float
+    integration_sigma: float
+    gravity_W: numpy.typing.NDArray[numpy.float64]
+    def __init__(self) -> None:
+        ...
+class ImuPredictedState:
+    pos_W: numpy.typing.NDArray[numpy.float64]
+    dcm_BW: numpy.typing.NDArray[numpy.float64]
+    vel_W: numpy.typing.NDArray[numpy.float64]
+    def __init__(self) -> None:
+        ...
+class ImuPreintegrator:
+    def __init__(self, params: ImuNoiseParams = ..., accel_bias_init: typing.Annotated[numpy.typing.ArrayLike, numpy.float64, "[3, 1]"] = ..., gyro_bias_init: typing.Annotated[numpy.typing.ArrayLike, numpy.float64, "[3, 1]"] = ...) -> None:
+        ...
+    def reset(self, accel_bias_init: typing.Annotated[numpy.typing.ArrayLike, numpy.float64, "[3, 1]"], gyro_bias_init: typing.Annotated[numpy.typing.ArrayLike, numpy.float64, "[3, 1]"]) -> None:
+        ...
+    def integrate(self, accel_B_meas: typing.Annotated[numpy.typing.ArrayLike, numpy.float64, "[3, 1]"], gyro_B_meas: typing.Annotated[numpy.typing.ArrayLike, numpy.float64, "[3, 1]"], dt: typing.SupportsFloat) -> None:
+        ...
+    def corrected_delta_R(self, gyro_bias: typing.Annotated[numpy.typing.ArrayLike, numpy.float64, "[3, 1]"]) -> numpy.typing.NDArray[numpy.float64]:
+        ...
+    def corrected_delta_v(self, accel_bias: typing.Annotated[numpy.typing.ArrayLike, numpy.float64, "[3, 1]"], gyro_bias: typing.Annotated[numpy.typing.ArrayLike, numpy.float64, "[3, 1]"]) -> numpy.typing.NDArray[numpy.float64]:
+        ...
+    def corrected_delta_p(self, accel_bias: typing.Annotated[numpy.typing.ArrayLike, numpy.float64, "[3, 1]"], gyro_bias: typing.Annotated[numpy.typing.ArrayLike, numpy.float64, "[3, 1]"]) -> numpy.typing.NDArray[numpy.float64]:
+        ...
+    def predict(self, pose_i: PoseVariable, vel_i_W: typing.Annotated[numpy.typing.ArrayLike, numpy.float64, "[3, 1]"], accel_bias: typing.Annotated[numpy.typing.ArrayLike, numpy.float64, "[3, 1]"], gyro_bias: typing.Annotated[numpy.typing.ArrayLike, numpy.float64, "[3, 1]"]) -> ImuPredictedState:
+        ...
+    def delta_R(self) -> numpy.typing.NDArray[numpy.float64]:
+        ...
+    def delta_v(self) -> numpy.typing.NDArray[numpy.float64]:
+        ...
+    def delta_p(self) -> numpy.typing.NDArray[numpy.float64]:
+        ...
+    def total_dt(self) -> float:
+        ...
+    def num_samples(self) -> int:
+        ...
+    def covariance(self) -> numpy.typing.NDArray[numpy.float64]:
+        ...
+class ImuPreintegrationFactor(Factor):
+    def __init__(self, id: typing.SupportsInt, pose_i: PoseVariable, vel_i: Variable, pose_j: PoseVariable, vel_j: Variable, bias_i: Variable, preintegrator: ImuPreintegrator) -> None:
+        """
+        Create an ImuPreintegrationFactor
+        """
+    def dt(self) -> float:
+        ...
+    def preintegrator(self) -> ImuPreintegrator:
         ...
 class TrapezoidalIntegrationFactor(Factor):
     def __init__(self, id: typing.SupportsInt, var_1: Variable, var_2: Variable, vel_1: Variable, vel_2: Variable, dt: typing.SupportsFloat, sigma: typing.SupportsFloat = 1.0, initial_index: typing.SupportsInt = 0) -> None:

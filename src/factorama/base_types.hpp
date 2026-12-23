@@ -92,6 +92,7 @@ namespace factorama
             pose_prior,
             pose_between,
             marginalization_prior,
+            imu_preintegration,
             custom,
             other,
             num_factor_types
@@ -126,6 +127,7 @@ namespace factorama
             names[pose_prior] = "pose_prior";
             names[pose_between] = "pose_between";
             names[marginalization_prior] = "marginalization_prior";
+            names[imu_preintegration] = "imu_preintegration";
             names[custom] = "custom";
             names[other] = "other";
             return names;
@@ -155,7 +157,8 @@ namespace factorama
                           factor_names[trapezoidal_integration] != nullptr &&
                           factor_names[pose_prior] != nullptr &&
                           factor_names[pose_between] != nullptr &&
-                          factor_names[marginalization_prior] != nullptr,
+                          factor_names[marginalization_prior] != nullptr &&
+                          factor_names[imu_preintegration] != nullptr,
                       "FactorType: all factor names must be non-null");
     } // namespace FactorType
 
