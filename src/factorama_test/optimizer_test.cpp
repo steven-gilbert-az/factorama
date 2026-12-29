@@ -651,3 +651,84 @@ TEST_CASE("Multithreaded optimization matches single-threaded (num_threads and p
     REQUIRE(std::abs(opt_pinned.current_stats_.chi2 - opt_1t.current_stats_.chi2) < 1e-8);
     REQUIRE((g_pinned->get_variable_vector() - ref_x).norm() < 1e-8);
 }
+
+TEST_CASE("SparseOptimizer LM succeeds when starting at a stationary optimum (zero and non-zero residual)", "[optimizer][lm]")
+{
+    // 1. Overdetermined non-zero-residual stationary optimum:
+    //    Two conflicting isotropic priors at x = 0 and x = 2 (sigma = 1) have exact optimum x* = 1
+    //    with non-zero chi2 = 6.0 (cost = 3.0) and zero gradient.
+    {
+        auto graph = std::make_shared<FactorGraph>();
+        auto x = graph->emplace_variable<GenericVariable>(Eigen::Vector3d(1.0, 1.0, 1.0));
+        graph->emplace_factor<GenericPriorFactor>(x, Eigen::Vector3d(0.0, 0.0, 0.0), 1.0);
+        graph->emplace_factor<GenericPriorFactor>(x, Eigen::Vector3d(2.0, 2.0, 2.0), 1.0);
+        graph->finalize_structure();
+
+        OptimizerSettings settings;
+        settings.method = OptimizerMethod::LevenbergMarquardt;
+        settings.linear_solver = LinearSolverType::SparseLDLT;
+        settings.step_tolerance = 1e-8;
+        settings.residual_tolerance = 1e-10;
+        settings.max_num_iterations = 20;
+
+        SparseOptimizer opt;
+        opt.setup(graph, settings);
+        opt.optimize();
+
+        REQUIRE(opt.current_stats_.valid);
+        REQUIRE(opt.current_stats_.status == OptimizerStatus::SUCCESS);
+        REQUIRE(opt.current_stats_.current_iteration == 1);
+        REQUIRE(opt.current_stats_.chi2 > 5.9);
+        REQUIRE((x->value() - Eigen::Vector3d(1.0, 1.0, 1.0)).norm() < 1e-10);
+
+        // Perturb away from optimum, re-solve back to x*, and verify calling optimize() again succeeds
+        x->set_value_from_vector(Eigen::Vector3d(1.5, 0.2, -0.7));
+        opt.setup(graph, settings);
+        opt.optimize();
+        REQUIRE(opt.current_stats_.status == OptimizerStatus::SUCCESS);
+        REQUIRE((x->value() - Eigen::Vector3d(1.0, 1.0, 1.0)).norm() < 1e-8);
+
+        opt.setup(graph, settings);
+        opt.optimize();
+        REQUIRE(opt.current_stats_.valid);
+        REQUIRE(opt.current_stats_.status == OptimizerStatus::SUCCESS);
+        REQUIRE(opt.current_stats_.current_iteration == 1);
+    }
+
+    // 2. Exact zero-residual optimum on a BA graph with both SparseLDLT and SchurComplement
+    for (auto solver : {LinearSolverType::SparseLDLT, LinearSolverType::SchurComplement}) {
+        auto graph = std::make_shared<FactorGraph>();
+        auto p0 = graph->emplace_variable<PoseVariable>(Eigen::Vector3d::Zero(), Eigen::Matrix3d::Identity());
+        p0->set_constant(true);
+        const Eigen::Vector3d p1_true(1.0, 0.0, 0.0);
+        auto p1 = graph->emplace_variable<PoseVariable>(p1_true, Eigen::Matrix3d::Identity());
+        graph->emplace_factor<PosePositionPriorFactor>(p1, p1_true, 0.1);
+
+        const std::vector<Eigen::Vector3d> pts = {
+            {-1.0, -0.5, 5.0}, {1.5, -0.5, 6.0}, {0.2, 1.0, 5.5},
+            {-0.8, 1.2, 7.0},  {2.0, 0.8, 6.5},  {0.5, -1.2, 5.2},
+        };
+        for (const auto& pt : pts) {
+            auto lm = graph->emplace_variable<PositionVariable>(pt);
+            graph->emplace_factor<BearingObservationFactor>(p0, lm, pt.normalized(), 0.005);
+            graph->emplace_factor<BearingObservationFactor>(p1, lm, (pt - p1_true).normalized(), 0.005);
+        }
+        graph->finalize_structure();
+
+        OptimizerSettings settings;
+        settings.method = OptimizerMethod::LevenbergMarquardt;
+        settings.linear_solver = solver;
+        settings.step_tolerance = 1e-8;
+        settings.residual_tolerance = 1e-10;
+        settings.max_num_iterations = 20;
+
+        SparseOptimizer opt;
+        opt.setup(graph, settings);
+        opt.optimize();
+
+        REQUIRE(opt.current_stats_.valid);
+        REQUIRE(opt.current_stats_.status == OptimizerStatus::SUCCESS);
+        REQUIRE(opt.current_stats_.current_iteration == 1);
+        REQUIRE(opt.current_stats_.chi2 < 1e-12);
+    }
+}

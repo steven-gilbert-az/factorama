@@ -583,6 +583,22 @@ namespace factorama
 
             dx *= settings_.learning_rate;
 
+            // If the first LM trial step is already below step_tolerance, we are already
+            // at a stationary point (even when the residual/cost at the optimum is non-zero).
+            if (lm_attempts == 0 && !settings_.force_all_iterations && dx.norm() < settings_.step_tolerance) {
+                if (should_log()) {
+                    *log_stream_ << "[LM] Converged at stationary point (||dx|| = " << dx.norm()
+                              << " < " << settings_.step_tolerance << ")\n";
+                }
+                current_stats_.valid = true;
+                current_stats_.status = OptimizerStatus::SUCCESS;
+                current_stats_.delta_norm = dx.norm();
+                current_stats_.chi2 = 2.0 * current_cost;
+                current_stats_.residual_norm = residual1_.norm();
+                current_stats_.current_iteration++;
+                return;
+            }
+
             // Step 4: Apply increment to variables (temporarily)
             update_vars_stopwatch_.start();
             graph_->apply_increment(dx);
