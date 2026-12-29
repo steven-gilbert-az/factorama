@@ -731,4 +731,81 @@ TEST_CASE("SparseOptimizer LM succeeds when starting at a stationary optimum (ze
         REQUIRE(opt.current_stats_.current_iteration == 1);
         REQUIRE(opt.current_stats_.chi2 < 1e-12);
     }
+
+    // 3. Scale-invariant Marquardt damping: weakly-weighted graph (sigma = 1000 -> H ~ 1e-6)
+    //    starting away from the optimum must NOT falsely stop at iteration 1 under initial_lambda = 1e-3.
+    {
+        auto graph = std::make_shared<FactorGraph>();
+        auto x = graph->emplace_variable<GenericVariable>(Eigen::Vector3d(10.0, -5.0, 3.0));
+        graph->emplace_factor<GenericPriorFactor>(x, Eigen::Vector3d(0.0, 0.0, 0.0), 1000.0);
+        graph->finalize_structure();
+
+        OptimizerSettings settings;
+        settings.method = OptimizerMethod::LevenbergMarquardt;
+        settings.linear_solver = LinearSolverType::SparseLDLT;
+        settings.initial_lambda = 1e-3;
+        settings.step_tolerance = 1e-6;
+        settings.residual_tolerance = 1e-12;
+        settings.gradient_tolerance = 1e-12;
+        settings.max_num_iterations = 20;
+
+        SparseOptimizer opt;
+        opt.setup(graph, settings);
+        opt.optimize();
+
+        REQUIRE(opt.current_stats_.valid);
+        REQUIRE(opt.current_stats_.status == OptimizerStatus::SUCCESS);
+        REQUIRE(x->value().norm() < 1e-5);
+    }
+
+    // 4. High-weight stiff graph (sigma = 1e-4 -> H ~ 1e8) starting at a non-zero-residual optimum
+    //    converges cleanly via the unscaled lightly-damped step check even if ||J^T r||_inf > gradient_tolerance.
+    {
+        auto graph = std::make_shared<FactorGraph>();
+        auto x = graph->emplace_variable<GenericVariable>(Eigen::Vector3d(1.0 + 1e-12, 1.0 - 1e-12, 1.0));
+        graph->emplace_factor<GenericPriorFactor>(x, Eigen::Vector3d(0.0, 0.0, 0.0), 1e-4);
+        graph->emplace_factor<GenericPriorFactor>(x, Eigen::Vector3d(2.0, 2.0, 2.0), 1e-4);
+        graph->finalize_structure();
+
+        OptimizerSettings settings;
+        settings.method = OptimizerMethod::LevenbergMarquardt;
+        settings.linear_solver = LinearSolverType::SparseLDLT;
+        settings.step_tolerance = 1e-8;
+        settings.gradient_tolerance = 1e-10;
+        settings.max_num_iterations = 10;
+
+        SparseOptimizer opt;
+        opt.setup(graph, settings);
+        opt.optimize();
+
+        REQUIRE(opt.current_stats_.valid);
+        REQUIRE(opt.current_stats_.status == OptimizerStatus::SUCCESS);
+        REQUIRE(opt.current_stats_.current_iteration == 1);
+        REQUIRE((x->value() - Eigen::Vector3d(1.0, 1.0, 1.0)).norm() < 1e-9);
+    }
+
+    // 5. Small learning_rate on a non-stationary graph must NOT trigger false stationary convergence.
+    {
+        auto graph = std::make_shared<FactorGraph>();
+        auto x = graph->emplace_variable<GenericVariable>(Eigen::Vector3d(5.0, 0.0, 0.0));
+        graph->emplace_factor<GenericPriorFactor>(x, Eigen::Vector3d(0.0, 0.0, 0.0), 1.0);
+        graph->finalize_structure();
+
+        OptimizerSettings settings;
+        settings.method = OptimizerMethod::LevenbergMarquardt;
+        settings.linear_solver = LinearSolverType::SparseLDLT;
+        settings.learning_rate = 1e-4;
+        settings.step_tolerance = 1e-3; // scaled step 5e-4 < 1e-3, but unscaled step 5.0 >> 1e-3
+        settings.residual_tolerance = 1e-12;
+        settings.gradient_tolerance = 1e-10;
+        settings.max_num_iterations = 5;
+
+        SparseOptimizer opt;
+        opt.setup(graph, settings);
+        opt.optimize();
+
+        REQUIRE(opt.current_stats_.valid);
+        REQUIRE(opt.current_stats_.status == OptimizerStatus::SUCCESS);
+        REQUIRE(x->value().x() < 5.0);
+    }
 }

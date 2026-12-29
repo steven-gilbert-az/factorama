@@ -39,11 +39,12 @@ namespace factorama
      * Partitions active variables into primary variables (e.g., poses) and an independent
      * set of eliminated variables (e.g., 3D landmarks / inverse-range landmarks that share
      * no factors with one another). Because the eliminated block H_ll is strictly
-     * block-diagonal, the normal equations (H + lambda I) dx = b can be reduced to the
-     * much smaller primary system:
+     * block-diagonal, the normal equations (H + lambda D) dx = b (with Marquardt
+     * diagonal damping D = diag(max(H_ii, 1e-6))) can be reduced to the much smaller
+     * primary system:
      *
-     *   S = (H_pp + lambda I) - H_pl (H_ll + lambda I)^-1 H_pl^T
-     *   g = b_p - H_pl (H_ll + lambda I)^-1 b_l
+     *   S = (H_pp + lambda D_p) - H_pl (H_ll + lambda D_l)^-1 H_pl^T
+     *   g = b_p - H_pl (H_ll + lambda D_l)^-1 b_l
      *
      * Depending on the reduced system size and density, S is factorized via dense LDLT
      * (fast for small/dense covisibility graphs) or sparse SimplicialLDLT via SolverCache
@@ -73,9 +74,9 @@ namespace factorama
                       ParallelExecutor* executor = nullptr);
 
         /**
-         * @brief Form and solve the damped Schur-complement system (H + lambda I) dx = b
+         * @brief Form and solve the damped Schur-complement system (H + lambda D) dx = b
          *
-         * @param lambda Non-negative LM damping parameter (0.0 for Gauss-Newton)
+         * @param lambda Non-negative Marquardt LM damping parameter (0.0 for Gauss-Newton)
          * @param dx_out Output increment vector in the original GraphLayout variable ordering
          * @param min_diag_out Optional diagnostic output for minimum LDLT diagonal magnitude
          * @param max_diag_out Optional diagnostic output for maximum LDLT diagonal magnitude
@@ -87,6 +88,9 @@ namespace factorama
                                double* min_diag_out = nullptr,
                                double* max_diag_out = nullptr,
                                ParallelExecutor* executor = nullptr);
+
+        /// Infinity-norm of the assembled right-hand side ||J^T r||_inf across all active variables.
+        double gradient_inf_norm() const;
 
         bool can_use_schur() const { return can_use_schur_; }
         bool uses_dense_reduced_solver() const { return use_dense_reduced_; }

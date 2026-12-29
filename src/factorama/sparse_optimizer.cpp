@@ -12,6 +12,7 @@ namespace factorama
     {
         constexpr double MIN_HESSIAN_DIAGONAL = 1e-14;
         constexpr double MAX_CONDITION_ESTIMATE = 1e12;
+        constexpr double MIN_MARQUARDT_DIAGONAL = 1e-6;
 
         /// Conditioning of the normal equations, estimated from the LDLT diagonal
         struct HessianCondition
@@ -490,10 +491,38 @@ namespace factorama
         }
         hessian_stopwatch_.stop();
 
+        // First-order optimality check before solving: ||J^T r||_inf <= gradient_tolerance
+        // detects stationary points (zero or non-zero residual) independently of lambda or learning_rate.
+        const double grad_inf_norm = use_schur
+            ? schur_solver_.gradient_inf_norm()
+            : ((b_.size() > 0) ? b_.lpNorm<Eigen::Infinity>() : 0.0);
+        if (!settings_.force_all_iterations && grad_inf_norm <= settings_.gradient_tolerance) {
+            if (should_log()) {
+                *log_stream_ << "[LM] Converged: gradient inf-norm (" << grad_inf_norm
+                          << ") <= tolerance (" << settings_.gradient_tolerance << ")\n";
+            }
+            current_stats_.valid = true;
+            current_stats_.status = OptimizerStatus::SUCCESS;
+            current_stats_.delta_norm = 0.0;
+            current_stats_.chi2 = 2.0 * current_cost;
+            current_stats_.residual_norm = residual1_.norm();
+            current_stats_.current_iteration++;
+            return;
+        }
+
         const auto& variables = graph_->get_all_variables();
         original_values_.resize(variables.size());
         for (size_t i = 0; i < variables.size(); ++i) {
             original_values_[i] = variables[i]->value();
+        }
+
+        // Cache undamped diagonal for scale-invariant Marquardt damping: H + lambda * diag(max(H_ii, 1e-6))
+        Eigen::VectorXd damp_diag;
+        if (!use_schur) {
+            damp_diag.resize(H_.outerSize());
+            for (int i = 0; i < H_.outerSize(); ++i) {
+                damp_diag[i] = std::max(H_.coeff(i, i), MIN_MARQUARDT_DIAGONAL);
+            }
         }
 
         double applied_lambda = 0.0;
@@ -501,7 +530,7 @@ namespace factorama
         Eigen::VectorXd dx;
         double new_cost = current_cost;
         int lm_attempts = 0;
-        const int max_lm_attempts = 5;
+        const int max_lm_attempts = 10;
 
         // Levenberg-Marquardt loop: try different damping values until we get improvement
         while (!step_accepted && lm_attempts < max_lm_attempts) {
@@ -527,11 +556,11 @@ namespace factorama
                     continue;
                 }
             } else {
-                // Step 2: Update the damping: H = J^T J + λI
+                // Step 2: Update Marquardt diagonal damping: H = J^T J + λ * diag(max(H_ii, 1e-6))
                 const double lambda_delta = current_stats_.damping_parameter - applied_lambda;
                 if (lambda_delta != 0.0) {
                     for (int i = 0; i < H_.outerSize(); ++i) {
-                        H_.coeffRef(i, i) += lambda_delta;
+                        H_.coeffRef(i, i) += lambda_delta * damp_diag[i];
                     }
                     applied_lambda = current_stats_.damping_parameter;
                 }
@@ -581,11 +610,13 @@ namespace factorama
                 solve_stopwatch_.stop();
             }
 
-            dx *= settings_.learning_rate;
-
-            // If the first LM trial step is already below step_tolerance, we are already
-            // at a stationary point (even when the residual/cost at the optimum is non-zero).
-            if (lm_attempts == 0 && !settings_.force_all_iterations && dx.norm() < settings_.step_tolerance) {
+            // Secondary stationary-point check on the unscaled, lightly damped LM step
+            // (before learning_rate scaling). Catches high-weight optima where ||J^T r||_inf
+            // stays above gradient_tolerance due to floating-point noise while ||dx|| is negligible.
+            if (lm_attempts == 0 &&
+                current_stats_.damping_parameter <= 1.0 &&
+                !settings_.force_all_iterations &&
+                dx.norm() < settings_.step_tolerance) {
                 if (should_log()) {
                     *log_stream_ << "[LM] Converged at stationary point (||dx|| = " << dx.norm()
                               << " < " << settings_.step_tolerance << ")\n";
@@ -598,6 +629,8 @@ namespace factorama
                 current_stats_.current_iteration++;
                 return;
             }
+
+            dx *= settings_.learning_rate;
 
             // Step 4: Apply increment to variables (temporarily)
             update_vars_stopwatch_.start();

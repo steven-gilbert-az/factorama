@@ -15,6 +15,7 @@ namespace factorama
     {
         constexpr double kMinHessianDiagonal = 1e-14;
         constexpr double kMaxConditionEstimate = 1e12;
+        constexpr double kMinMarquardtDiagonal = 1e-6;
 
         // Use dense LDLT for the reduced primary system when small/moderately dense;
         // switch to sparse SimplicialLDLT for large sparse pose graphs (e.g. long corridors).
@@ -793,6 +794,19 @@ namespace factorama
         timings_.assemble_s += std::chrono::duration<double>(std::chrono::steady_clock::now() - t0).count();
     }
 
+    double SchurSolver::gradient_inf_norm() const
+    {
+        double max_abs = (b_p_.size() > 0) ? b_p_.lpNorm<Eigen::Infinity>() : 0.0;
+        for (const auto& lm : elim_vars_) {
+            if (lm.fast_6x3) {
+                max_abs = std::max(max_abs, lm.b_l_3.lpNorm<Eigen::Infinity>());
+            } else if (lm.b_l.size() > 0) {
+                max_abs = std::max(max_abs, lm.b_l.lpNorm<Eigen::Infinity>());
+            }
+        }
+        return max_abs;
+    }
+
     SchurSolveStatus SchurSolver::solve(double lambda,
                                         Eigen::VectorXd& dx_out,
                                         double* min_diag_out,
@@ -803,19 +817,23 @@ namespace factorama
         timings_.solve_calls++;
         const auto t_elim0 = std::chrono::steady_clock::now();
 
-        // Step 1: Initialize S = H_pp + lambda * I and g_s = b_p
+        // Step 1: Initialize S = H_pp + lambda * D_p (Marquardt diagonal damping) and g_s = b_p
         double* s_vals = nullptr;
         if (use_dense_reduced_) {
             S_dense_ = H_pp_dense_;
             if (lambda != 0.0) {
-                S_dense_.diagonal().array() += lambda;
+                for (int i = 0; i < primary_dof_; ++i) {
+                    S_dense_(i, i) += lambda * std::max(H_pp_dense_(i, i), kMinMarquardtDiagonal);
+                }
             }
         } else {
             s_vals = S_.valuePtr();
             std::memcpy(s_vals, H_pp_values_.data(), H_pp_values_.size() * sizeof(double));
             if (lambda != 0.0) {
                 for (int i = 0; i < primary_dof_; ++i) {
-                    s_vals[s_diag_val_idx_[static_cast<size_t>(i)]] += lambda;
+                    const int diag_idx = s_diag_val_idx_[static_cast<size_t>(i)];
+                    s_vals[diag_idx] +=
+                        lambda * std::max(H_pp_values_[static_cast<size_t>(diag_idx)], kMinMarquardtDiagonal);
                 }
             }
         }
@@ -861,9 +879,9 @@ namespace factorama
                                  if (lm.fast_6x3) {
                                      Eigen::Matrix3d C = lm.H_ll_3;
                                      if (lambda != 0.0) {
-                                         C(0, 0) += lambda;
-                                         C(1, 1) += lambda;
-                                         C(2, 2) += lambda;
+                                         C(0, 0) += lambda * std::max(lm.H_ll_3(0, 0), kMinMarquardtDiagonal);
+                                         C(1, 1) += lambda * std::max(lm.H_ll_3(1, 1), kMinMarquardtDiagonal);
+                                         C(2, 2) += lambda * std::max(lm.H_ll_3(2, 2), kMinMarquardtDiagonal);
                                      }
                                      if (!invert_spd_3x3(C, lm.C_inv_3, ws.min_diag, ws.max_diag)) {
                                          ws.singular = true;
@@ -911,7 +929,7 @@ namespace factorama
                                  ws.mat_dyn = lm.H_ll;
                                  if (lambda != 0.0) {
                                      for (int d = 0; d < lm.dim; ++d) {
-                                         ws.mat_dyn(d, d) += lambda;
+                                         ws.mat_dyn(d, d) += lambda * std::max(lm.H_ll(d, d), kMinMarquardtDiagonal);
                                      }
                                  }
 

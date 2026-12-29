@@ -478,6 +478,7 @@ PYBIND11_MODULE(_factorama, m) {
         .def_readwrite("max_num_iterations", &factorama::OptimizerSettings::max_num_iterations)
         .def_readwrite("step_tolerance", &factorama::OptimizerSettings::step_tolerance)
         .def_readwrite("residual_tolerance", &factorama::OptimizerSettings::residual_tolerance)
+        .def_readwrite("gradient_tolerance", &factorama::OptimizerSettings::gradient_tolerance)
         .def_readwrite("initial_lambda", &factorama::OptimizerSettings::initial_lambda)
         .def_readwrite("max_lambda", &factorama::OptimizerSettings::max_lambda)
         .def_readwrite("lambda_up_factor", &factorama::OptimizerSettings::lambda_up_factor)

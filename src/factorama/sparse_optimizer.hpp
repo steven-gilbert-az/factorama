@@ -66,6 +66,9 @@ namespace factorama
         // Convergence threshold on residual norm improvement
         double residual_tolerance = 1e-6;
 
+        // Convergence threshold on gradient infinity-norm (||J^T r||_inf) for first-order stationarity
+        double gradient_tolerance = 1e-10;
+
         // Initial damping parameter for LM
         double initial_lambda = 1e-3;
 
